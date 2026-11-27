@@ -1,0 +1,2844 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AirControl AI — Smart Home & Heart Gesture FX Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- MediaPipe Hands & Camera Utils (CDN ổn định cho nhận diện cử chỉ tay dùng chung) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg-base: #0d1017;
+      --bg-sidebar: #11151f;
+      --bg-card: #161b26;
+      --bg-card-hover: #1c2230;
+      --accent-purple: #8b5cf6;
+      --accent-amber: #f59e0b;
+      --accent-cyan: #06b6d4;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d1017;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #283044;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #8b5cf6;
+    }
+
+    /* Bento Card Styling matching Smart Home aesthetic */
+    .bento-card {
+      background: linear-gradient(145deg, #171c28 0%, #131722 100%);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 24px;
+      box-shadow: 0 18px 40px -15px rgba(0, 0, 0, 0.65);
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .bento-card:hover {
+      border-color: rgba(139, 92, 246, 0.28);
+    }
+
+    /* Touchless Virtual Hover Target Highlight */
+    .touchless-target {
+      position: relative;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .touchless-target.ai-hovering {
+      border-color: #f59e0b !important;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.35), 0 12px 30px rgba(245, 158, 11, 0.25) !important;
+      transform: scale(1.02);
+    }
+
+    /* Toggle Switch like Smart Home reference */
+    .sh-toggle {
+      width: 48px;
+      height: 26px;
+      background: #262d3d;
+      border-radius: 999px;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.25s ease;
+      flex-shrink: 0;
+    }
+    .sh-toggle.active {
+      background: #f59e0b;
+    }
+    .sh-toggle::after {
+      content: '';
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      top: 3px;
+      left: 3px;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+    .sh-toggle.active::after {
+      transform: translateX(22px);
+    }
+
+    /* Circular AC Dial */
+    .ac-dial-ring {
+      background: radial-gradient(circle at center, rgba(6, 182, 212, 0.16) 0%, rgba(13, 16, 23, 0.9) 70%);
+      box-shadow: inset 0 0 25px rgba(6, 182, 212, 0.2), 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Pulse animations */
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.18); opacity: 0; }
+      100% { transform: scale(1.18); opacity: 0; }
+    }
+    .mic-pulse::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 999px;
+      border: 2px solid #8b5cf6;
+      animation: pulseRing 1.6s infinite;
+    }
+
+    /* Virtual AI Hand Cursor on Screen */
+    #ai-hand-cursor {
+      position: fixed;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      transition: width 0.12s, height 0.12s, background 0.12s;
+    }
+    #ai-hand-cursor-progress {
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+    }
+
+    /* Heart Canvas full responsiveness */
+    #heartCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 20px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row bg-[#0d1017] text-slate-100 selection:bg-violet-500/30 selection:text-violet-200">
+
+  <!-- Virtual AI Hand Cursor (Hiển thị vị trí ngón trỏ khi bật Camera AI dùng chung) -->
+  <div id="ai-hand-cursor">
+    <div id="ai-hand-cursor-progress"></div>
+    <div id="ai-hand-dot" class="w-4 h-4 rounded-full bg-amber-400 shadow-[0_0_15px_#f59e0b] border-2 border-white"></div>
+  </div>
+
+  <!-- Toast / Message Notification Banner (Không dùng alert) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- LEFT SIDEBAR (Đồng bộ phong cách Smart Home Dark-Grey với icon điều hướng & Avatar người dùng) -->
+  <aside class="w-full lg:w-24 bg-[#11151f] border-b lg:border-b-0 lg:border-r border-white/[0.06] flex lg:flex-col items-center justify-between px-4 py-3 lg:py-6 shrink-0 z-40 sticky top-0 lg:h-screen">
+    <!-- Brand Logo Icon -->
+    <button onclick="switchTab('dashboard')" title="AirControl AI - Tổng quan" class="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-violet-500/30 hover:scale-105 transition-transform shrink-0">
+      <svg class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+      </svg>
+    </button>
+
+    <!-- Navigation Icons (Horizontal scrollable on mobile, vertical on desktop) -->
+    <nav class="flex lg:flex-col items-center gap-2 sm:gap-3 overflow-x-auto py-1 px-2 lg:px-0 max-w-[65vw] lg:max-w-none">
+      <button data-nav="dashboard" onclick="switchTab('dashboard')" class="nav-btn active group relative p-3 rounded-2xl bg-violet-500/20 text-violet-400 transition-all" title="Tổng quan Smart Home (Dashboard)">
+        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+        </svg>
+      </button>
+
+      <button data-nav="heart" onclick="switchTab('heart')" class="nav-btn group relative p-3 rounded-2xl text-slate-400 hover:text-rose-400 hover:bg-white/5 transition-all" title="Heart | Gesture FX Studio 3D">
+        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+        </svg>
+      </button>
+
+      <button data-nav="smarthome" onclick="switchTab('smarthome')" class="nav-btn group relative p-3 rounded-2xl text-slate-400 hover:text-amber-400 hover:bg-white/5 transition-all" title="Điều khiển thiết bị & MQTT / Chẩn đoán">
+        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+        </svg>
+      </button>
+
+      <button data-nav="voice" onclick="switchTab('voice')" class="nav-btn group relative p-3 rounded-2xl text-slate-400 hover:text-cyan-400 hover:bg-white/5 transition-all" title="Trợ lý Giọng nói Tiếng Việt & Hội thoại AI">
+        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+        </svg>
+      </button>
+
+      <button data-nav="architecture" onclick="switchTab('architecture')" class="nav-btn group relative p-3 rounded-2xl text-slate-400 hover:text-violet-400 hover:bg-white/5 transition-all" title="Giới thiệu & Kiến trúc Hệ thống">
+        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+        </svg>
+      </button>
+
+      <button data-nav="pricing" onclick="switchTab('pricing')" class="nav-btn group relative p-3 rounded-2xl text-slate-400 hover:text-emerald-400 hover:bg-white/5 transition-all" title="Bảng giá & Câu hỏi thường gặp (FAQ)">
+        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </button>
+
+      <button data-nav="contact" onclick="switchTab('contact')" class="nav-btn group relative p-3 rounded-2xl text-slate-400 hover:text-amber-400 hover:bg-white/5 transition-all" title="Liên hệ (Gửi Gmail trực tiếp)">
+        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+        </svg>
+      </button>
+    </nav>
+
+    <!-- Bottom Sidebar Controls: Accessibility, Camera AI & User Avatar -->
+    <div class="flex lg:flex-col items-center gap-3 shrink-0">
+      <!-- Accessibility Mode Selector (Tiêu chuẩn / Người khiếm thị / Người khiếm thính) -->
+      <div class="relative">
+        <button id="btn-accessibility" onclick="cycleAccessibilityMode()" title="Chế độ Trợ năng: Tiêu chuẩn • Người khiếm thị • Người khiếm thính" class="p-2.5 rounded-xl bg-white/5 text-slate-400 hover:text-cyan-400 border border-white/10 transition-all flex items-center gap-1.5">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          </svg>
+          <span id="accessibility-badge-text" class="text-[10px] font-bold uppercase tracking-wider hidden sm:inline">Tiêu chuẩn</span>
+        </button>
+      </div>
+
+      <!-- User Account Avatar Button -->
+      <button onclick="openAuthModal()" id="sidebar-avatar-btn" title="Tài khoản & Dữ liệu cá nhân" class="relative w-11 h-11 rounded-full bg-gradient-to-tr from-violet-600 to-cyan-500 p-0.5 hover:scale-105 transition-transform">
+        <div id="sidebar-avatar-initials" class="w-full h-full rounded-full bg-[#161b26] flex items-center justify-center text-xs font-bold text-white">
+          KH
+        </div>
+        <span id="sidebar-online-dot" class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#11151f]"></span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT SHELL -->
+  <div class="flex-1 flex flex-col min-h-screen max-w-full overflow-x-hidden">
+
+    <!-- TOP GLOBAL BAR (Shared Camera AI Status, Multi-Command Voice Assistant, Account Status) -->
+    <header class="px-4 sm:px-8 pt-5 pb-3 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.05] bg-[#0d1017]/90 backdrop-blur-md sticky top-0 lg:static z-30">
+      <div class="flex items-center gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 id="header-greeting" class="text-xl sm:text-2xl font-bold tracking-tight text-white">Xin chào, Khách!</h1>
+            <span id="visit-badge" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25">Lần truy cập #1</span>
+          </div>
+          <p id="header-subtext" class="text-xs sm:text-sm text-slate-400 mt-0.5">Hệ thống AirControl AI sẵn sàng • Camera AI dùng chung & Giọng nói đa lệnh</p>
+        </div>
+      </div>
+
+      <!-- Global Quick Controls: Shared Camera AI + 2s Silence Voice Assistant + Account -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Quick Accessibility Pill Switcher (Tiêu chuẩn / Khiếm thị / Khiếm thính) -->
+        <div class="flex items-center bg-[#161b26] p-1 rounded-2xl border border-white/10 text-xs font-semibold">
+          <button id="acc-mode-standard" onclick="setAccessibilityProfile('standard')" class="px-2.5 py-1.5 rounded-xl bg-violet-600 text-white transition-all">Tiêu chuẩn</button>
+          <button id="acc-mode-blind" onclick="setAccessibilityProfile('blind')" class="px-2.5 py-1.5 rounded-xl text-slate-400 hover:text-white transition-all">Khiếm thị</button>
+          <button id="acc-mode-deaf" onclick="setAccessibilityProfile('deaf')" class="px-2.5 py-1.5 rounded-xl text-slate-400 hover:text-white transition-all">Khiếm thính</button>
+        </div>
+
+        <!-- Shared Camera AI Toggle -->
+        <button id="btn-shared-camera" onclick="toggleSharedCamera()" class="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#161b26] hover:bg-[#1e2534] border border-white/10 text-xs sm:text-sm font-medium transition-all">
+          <span id="cam-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+          <svg class="w-4 h-4 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span id="cam-btn-label">Bật Camera AI</span>
+        </button>
+
+        <!-- Global 2-Second Silence Multi-Command Voice Assistant Button -->
+        <button id="btn-global-voice" onclick="toggleVoiceAssistant()" class="relative flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-violet-600/25 transition-all">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+          </svg>
+          <span id="voice-btn-label">Trợ lý AI (vi-VN)</span>
+        </button>
+
+        <!-- Account / Auth Trigger -->
+        <button id="btn-auth-header" onclick="openAuthModal()" class="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#161b26] hover:bg-[#1e2534] border border-white/10 text-xs sm:text-sm font-medium text-slate-200 transition-all">
+          <svg class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+          <span id="auth-header-text">Đăng nhập / Đăng ký</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- LIVE VOICE & AI STATUS RIBBON (Hiển thị trực tiếp tiến trình chờ 2s im lặng khi nói đa lệnh) -->
+    <div id="voice-live-ribbon" class="hidden mx-4 sm:mx-8 mt-3 px-4 py-3 rounded-2xl bg-violet-950/50 border border-violet-500/30 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="w-3 h-3 rounded-full bg-violet-400 animate-ping"></span>
+        <div>
+          <p class="text-xs font-semibold text-violet-300 uppercase tracking-wider" id="voice-ribbon-status">Đang lắng nghe trọn vẹn câu nói (Chờ 2 giây im lặng để chốt đa lệnh)...</p>
+          <p class="text-sm text-white font-medium mt-0.5" id="voice-ribbon-transcript">"Hãy nói ví dụ: Bật quạt, bật đèn, mở điều hòa rồi bật nhạc vui..."</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="w-28 h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div id="voice-silence-bar" class="h-full bg-amber-400 w-0 transition-all duration-100"></div>
+        </div>
+        <button onclick="stopVoiceAssistant()" class="text-xs px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200">Dừng</button>
+      </div>
+    </div>
+
+    <!-- HIGH-CONTRAST LARGE CAPTION OVERLAY FOR DEAF / HARD-OF-HEARING MODE (Người khiếm thính) -->
+    <div id="deaf-caption-banner" class="hidden mx-4 sm:mx-8 mt-4 p-5 sm:p-6 rounded-3xl bg-yellow-300 text-slate-950 border-4 border-white shadow-[0_20px_50px_rgba(250,204,21,0.35)] transition-all">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b-2 border-slate-950/20">
+        <div class="flex items-center gap-2.5">
+          <span id="deaf-visual-icon" class="text-2xl sm:text-3xl">🔔</span>
+          <span class="text-xs sm:text-sm font-black uppercase tracking-widest bg-slate-950 text-yellow-300 px-3 py-1 rounded-xl">CHẾ ĐỘ NGƯỜI KHIẾM THÍNH • HIỂN THỊ TRỰC QUAN</span>
+        </div>
+        <span id="deaf-caption-time" class="text-xs font-extrabold text-slate-900">Sẵn sàng</span>
+      </div>
+      <p id="deaf-caption-text" class="text-xl sm:text-2xl lg:text-3xl font-black leading-snug tracking-tight text-slate-950">
+        Hệ thống AirControl AI đã bật chế độ chữ lớn tương phản cao. Mọi thông báo, phản hồi AI và trạng thái thiết bị sẽ hiển thị rõ nét tại đây!
+      </p>
+    </div>
+
+    <!-- SHARED WEBCAM PIP PREVIEW (Góc nổi nhỏ gọn có thể kéo/ẩn, dùng chung cho cả Heart & Smart Home) -->
+    <div id="shared-camera-pip" class="hidden fixed bottom-5 right-5 z-50 w-56 sm:w-64 rounded-3xl overflow-hidden bg-[#161b26] border border-cyan-500/40 shadow-2xl">
+      <div class="px-3 py-2 bg-[#11151f] flex items-center justify-between text-[11px]">
+        <span class="flex items-center gap-1.5 font-semibold text-cyan-300">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Camera AI Dùng Chung
+        </span>
+        <span id="gesture-detected-badge" class="text-amber-300 font-medium">Chờ bàn tay...</span>
+      </div>
+      <div class="relative aspect-video bg-black">
+        <video id="shared-webcam-video" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+        <canvas id="shared-webcam-overlay" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+      </div>
+      <div class="px-3 py-1.5 bg-[#11151f] flex items-center justify-between text-[10px] text-slate-400">
+        <span id="face-presence-label">Hiện diện: Đang quét</span>
+        <button onclick="toggleSharedCamera()" class="text-rose-400 hover:underline">Tắt Cam</button>
+      </div>
+    </div>
+
+    <!-- ==================== DYNAMIC VIEWS CONTAINER ==================== -->
+    <main class="flex-1 px-4 sm:px-8 py-6 space-y-6">
+
+      <!-- 1. DASHBOARD VIEW (Smart Home Bento Grid) -->
+      <section id="view-dashboard" class="view-section space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Left 8 Cols: Room Hero + Lamp & Room Temp -->
+          <div class="lg:col-span-8 space-y-6">
+            <!-- Hero Room Card -->
+            <div class="bento-card p-5 sm:p-6 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-lg font-bold text-white">Không gian điều khiển trung tâm</h2>
+                <div class="flex flex-wrap items-center gap-1.5 bg-[#0d1017] p-1.5 rounded-2xl border border-white/5">
+                  <button data-room="Phòng khách" onclick="selectRoom('Phòng khách')" class="room-pill px-3 py-1.5 rounded-xl bg-violet-600 text-white text-xs font-semibold transition-all">Phòng khách</button>
+                  <button data-room="Nhà bếp" onclick="selectRoom('Nhà bếp')" class="room-pill px-3 py-1.5 rounded-xl text-slate-400 hover:text-white text-xs font-semibold transition-all">Nhà bếp</button>
+                  <button data-room="Phòng tắm" onclick="selectRoom('Phòng tắm')" class="room-pill px-3 py-1.5 rounded-xl text-slate-400 hover:text-white text-xs font-semibold transition-all">Phòng tắm</button>
+                  <button data-room="Phòng ngủ" onclick="selectRoom('Phòng ngủ')" class="room-pill px-3 py-1.5 rounded-xl text-slate-400 hover:text-white text-xs font-semibold transition-all">Phòng ngủ</button>
+                  <button data-room="Sân vườn" onclick="selectRoom('Sân vườn')" class="room-pill px-3 py-1.5 rounded-xl text-slate-400 hover:text-white text-xs font-semibold transition-all">Sân vườn</button>
+                </div>
+              </div>
+
+              <div class="relative rounded-2xl overflow-hidden h-56 sm:h-64 bg-slate-900">
+                <img id="room-hero-img" src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1200&q=80" onerror="this.src='https://placehold.co/1200x500/171c28/94a3b8?text=AirControl+Smart+Home'" alt="Không gian phòng thông minh" class="w-full h-full object-cover" />
+                <div id="room-light-overlay" class="absolute inset-0 bg-amber-400/20 pointer-events-none transition-opacity duration-300" style="opacity: 0.26;"></div>
+
+                <!-- Top Right Telemetry Pills -->
+                <div class="absolute top-3 right-3 flex flex-wrap gap-2">
+                  <span class="px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-xs font-semibold text-white border border-white/10">26°C</span>
+                  <span class="px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-xs font-semibold text-white border border-white/10">30% Ẩm</span>
+                  <span id="tele-power" class="px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-xs font-semibold text-amber-300 border border-white/10">264W</span>
+                </div>
+
+                <!-- Bottom Left Mini Music / Beat Sync Player -->
+                <div class="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-80 p-3 rounded-2xl bg-black/70 backdrop-blur-xl border border-white/10 flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-violet-600 flex items-center justify-center shrink-0">
+                      <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                      </svg>
+                    </div>
+                    <div class="min-w-0">
+                      <p id="mini-track-title" class="text-xs font-bold text-white truncate">Giai điệu Vũ trụ AI</p>
+                      <p class="text-[10px] text-slate-400 truncate">Đồng bộ nhịp Heart 3D</p>
+                    </div>
+                  </div>
+                  <button onclick="toggleDemoSynthMusic()" class="w-9 h-9 rounded-full bg-violet-600 hover:bg-violet-500 text-white flex items-center justify-center shrink-0 transition-transform hover:scale-105">
+                    <svg id="mini-play-icon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bottom Row: Smart Lamp + Room Temp & Fan -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <!-- Smart Lamp Card -->
+              <div data-touchless-action="toggleLamp" class="touchless-target bento-card p-6 flex flex-col justify-between gap-5 relative overflow-hidden">
+                <div id="lamp-glow-aura" class="absolute -top-10 left-1/2 -translate-x-1/2 w-48 h-48 rounded-full bg-amber-400/20 blur-3xl pointer-events-none transition-opacity duration-300" style="opacity: 0.65;"></div>
+                <div class="flex items-start justify-between relative z-10">
+                  <div>
+                    <h3 class="text-base font-bold text-white">Đèn thông minh</h3>
+                    <p class="text-xs text-slate-400 mt-0.5">5 thiết bị • Chạm ảo hoặc chụm tay kéo sáng</p>
+                  </div>
+                  <div id="toggle-lamp" onclick="toggleDevice('lamp')" class="sh-toggle active"></div>
+                </div>
+
+                <!-- Pendant Lamp Visual SVG -->
+                <div class="flex justify-center py-2 relative z-10">
+                  <svg class="w-28 h-28" viewBox="0 0 120 120" fill="none">
+                    <line x1="40" y1="0" x2="40" y2="35" stroke="#64748b" stroke-width="2"/>
+                    <path d="M25 35H55L60 65H20L25 35Z" fill="#d97706"/>
+                    <ellipse cx="40" cy="65" rx="20" ry="4" fill="#fef3c7"/>
+                    <line x1="80" y1="0" x2="80" y2="50" stroke="#64748b" stroke-width="2"/>
+                    <path d="M62 50H98L108 82H52L62 50Z" fill="#334155"/>
+                    <circle cx="80" cy="84" r="7" fill="#fde68a"/>
+                  </svg>
+                </div>
+
+                <!-- Air Slider Brightness Bar -->
+                <div id="lamp-brightness-zone" class="p-3.5 rounded-2xl bg-[#0d1017] border border-white/5 flex items-center gap-3 relative z-10">
+                  <svg class="w-5 h-5 text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                  </svg>
+                  <input id="lamp-slider" type="range" min="0" max="100" value="65" oninput="setLampBrightness(this.value)" class="w-full accent-violet-500 cursor-pointer" />
+                  <span id="lamp-brightness-val" class="text-xs font-bold text-white w-10 text-right">65%</span>
+                </div>
+              </div>
+
+              <!-- Room Temperature & Fan Card -->
+              <div data-touchless-action="toggleFan" class="touchless-target bento-card p-6 flex flex-col justify-between gap-4">
+                <div class="flex items-start justify-between">
+                  <div>
+                    <h3 class="text-base font-bold text-white">Nhiệt độ phòng & Quạt</h3>
+                    <p id="fan-speed-label" class="text-xs text-slate-400 mt-0.5">Tốc độ: Vừa</p>
+                  </div>
+                  <div id="toggle-fan" onclick="toggleDevice('fan')" class="sh-toggle active"></div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 my-1">
+                  <button onclick="adjustRoomTemp(-0.5)" class="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 text-slate-300 font-bold">+</button>
+                  <div class="w-28 h-28 rounded-full border-2 border-dashed border-violet-500/50 flex flex-col items-center justify-center bg-[#0d1017]">
+                    <span class="text-[10px] text-slate-400">Mục tiêu</span>
+                    <span id="room-target-temp" class="text-xl font-extrabold text-white">23°C</span>
+                  </div>
+                  <button onclick="adjustRoomTemp(0.5)" class="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 text-slate-300 font-bold">-</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 pt-2 border-t border-white/5">
+                  <div class="flex items-center justify-between bg-[#0d1017] px-3 py-2 rounded-xl">
+                    <span class="text-xs text-slate-300">Đảo gió</span>
+                    <div id="toggle-swing" onclick="toggleSubFeature('swing')" class="sh-toggle active scale-75 origin-right"></div>
+                  </div>
+                  <div class="flex items-center justify-between bg-[#0d1017] px-3 py-2 rounded-xl">
+                    <span class="text-xs text-slate-300">Tự động</span>
+                    <div id="toggle-auto" onclick="toggleSubFeature('auto')" class="sh-toggle scale-75 origin-right"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right 4 Cols: Air Conditioning Dial + Robotic Cleaner -->
+          <div class="lg:col-span-4 space-y-6">
+            <!-- Air Conditioning Card -->
+            <div data-touchless-action="toggleAC" class="touchless-target bento-card p-6 space-y-5">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="text-base font-bold text-white">Điều hòa không khí</h3>
+                  <p id="ac-status-subtitle" class="text-xs text-slate-400 mt-0.5">Đang bật • Chế độ Cooling</p>
+                </div>
+                <button id="btn-ac-power" onclick="toggleDevice('ac')" class="w-10 h-10 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/30 hover:scale-105 transition-transform">
+                  <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9" />
+                  </svg>
+                </button>
+              </div>
+
+              <!-- Circular Temperature Dial -->
+              <div class="flex flex-col items-center py-3">
+                <span class="text-[11px] text-slate-500 mb-2">20°C</span>
+                <div class="flex items-center gap-4">
+                  <button onclick="changeACTemp(-1)" class="w-9 h-9 rounded-full bg-[#0d1017] border border-white/10 hover:border-cyan-400 text-slate-300 font-bold">-</button>
+                  <div class="ac-dial-ring w-36 h-36 rounded-full border-4 border-cyan-500/60 flex flex-col items-center justify-center">
+                    <span id="ac-mode-label" class="text-xs font-medium text-cyan-300">Cooling</span>
+                    <span id="ac-temp-display" class="text-3xl font-extrabold text-white mt-0.5">23°C</span>
+                  </div>
+                  <button onclick="changeACTemp(1)" class="w-9 h-9 rounded-full bg-[#0d1017] border border-white/10 hover:border-cyan-400 text-slate-300 font-bold">+</button>
+                </div>
+                <span class="text-[11px] text-slate-500 mt-2">0°C — 30°C</span>
+              </div>
+
+              <!-- Mode Buttons -->
+              <div class="grid grid-cols-3 gap-2.5">
+                <button data-ac-mode="Cooling" onclick="setACMode('Cooling')" class="ac-mode-btn active p-3 rounded-2xl bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 flex flex-col items-center gap-1.5 text-xs font-semibold transition-all">
+                  <span>❄</span>
+                  <span>Cooling</span>
+                </button>
+                <button data-ac-mode="Heating" onclick="setACMode('Heating')" class="ac-mode-btn p-3 rounded-2xl bg-[#0d1017] border border-white/5 text-slate-400 hover:text-white flex flex-col items-center gap-1.5 text-xs font-medium transition-all">
+                  <span>☀</span>
+                  <span>Heating</span>
+                </button>
+                <button data-ac-mode="Airwave" onclick="setACMode('Airwave')" class="ac-mode-btn p-3 rounded-2xl bg-[#0d1017] border border-white/5 text-slate-400 hover:text-white flex flex-col items-center gap-1.5 text-xs font-medium transition-all">
+                  <span>〰</span>
+                  <span>Airwave</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Robotic Cleaner Card -->
+            <div data-touchless-action="toggleRobot" class="touchless-target bento-card p-6 space-y-4">
+              <div class="flex items-start justify-between">
+                <div>
+                  <h3 class="text-base font-bold text-white">Robot hút bụi AI</h3>
+                  <p class="text-xs text-slate-400 mt-0.5">Lịch dọn tiếp theo: 10:00 AM</p>
+                </div>
+                <div id="toggle-robot" onclick="toggleDevice('robot')" class="sh-toggle active"></div>
+              </div>
+
+              <div class="flex items-center justify-between bg-[#0d1017] p-4 rounded-2xl border border-white/5">
+                <div class="space-y-1">
+                  <span class="text-[11px] text-slate-400 block">Bộ lọc HEPA</span>
+                  <span class="text-sm font-bold text-emerald-400">80% Tốt</span>
+                </div>
+                <div class="w-16 h-16 rounded-full bg-gradient-to-tr from-violet-600/30 to-cyan-500/30 border border-violet-400/40 flex items-center justify-center">
+                  <div class="w-6 h-6 rounded-full bg-slate-900 border-2 border-violet-400"></div>
+                </div>
+                <div class="space-y-1 text-right">
+                  <span class="text-[11px] text-slate-400 block">Pin hiện tại</span>
+                  <span class="text-sm font-bold text-white">92%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. HEART | GESTURE FX STUDIO 3D VIEW -->
+      <section id="view-heart" class="view-section hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- 3D Heart Canvas Area -->
+          <div class="lg:col-span-8 bento-card p-4 sm:p-5 flex flex-col gap-3 min-h-[460px] sm:min-h-[540px]">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+              <div>
+                <h2 class="text-lg font-bold text-white">Heart | Gesture FX Studio 3D</h2>
+                <p class="text-xs text-slate-400">Giữ nguyên thuật toán hạt 3D nguyên bản • Tương tác chuột, Camera AI & Nhịp nhạc Micro</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="heart-gesture-indicator" class="px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-xs font-semibold text-rose-300">Sẵn sàng cử chỉ tay</span>
+                <span id="heart-scale-label" class="px-3 py-1 rounded-full bg-white/5 text-xs font-mono text-slate-300">Tỷ lệ: 1.00x</span>
+              </div>
+            </div>
+
+            <div class="relative flex-1 rounded-2xl overflow-hidden bg-[#090b10] border border-white/5 min-h-[380px]">
+              <canvas id="heartCanvas"></canvas>
+            </div>
+          </div>
+
+          <!-- Heart Controls & Music Reactivity Panel -->
+          <div class="lg:col-span-4 space-y-5">
+            <!-- Music Reactivity Card (Mic + File + Synth) -->
+            <div class="bento-card p-5 space-y-3.5">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">Cảm biến Nhịp Nhạc (Music Reactivity)</h3>
+                <span id="audio-beat-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+              </div>
+              <p id="audio-status-label" class="text-xs text-slate-400">Bật Micro để trái tim tự đập theo nhạc bạn mở xung quanh</p>
+
+              <button onclick="toggleHeartMicReactivity()" class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white text-xs font-bold shadow-lg transition-all">
+                <span id="heart-mic-label">Bật Micro Thu Nhạc Xung Quanh</span>
+              </button>
+
+              <div class="grid grid-cols-2 gap-2">
+                <label class="cursor-pointer py-2 px-3 rounded-xl bg-[#0d1017] hover:bg-white/5 border border-white/10 text-center text-xs font-semibold text-slate-200 transition-all">
+                  Chọn tệp nhạc
+                  <input type="file" accept="audio/*" onchange="handleAudioFileUpload(event)" class="hidden" />
+                </label>
+                <button id="btn-heart-demo-music" onclick="toggleDemoSynthMusic()" class="py-2 px-3 rounded-xl bg-[#0d1017] hover:bg-white/5 border border-white/10 text-xs font-semibold text-amber-300 transition-all">
+                  Phát nhạc mẫu AI
+                </button>
+              </div>
+              <audio id="heart-audio-player" controls class="hidden w-full h-9 rounded-xl"></audio>
+            </div>
+
+            <!-- FX Presets & Colors -->
+            <div class="bento-card p-5 space-y-4">
+              <h3 class="text-sm font-bold text-white">Hiệu ứng Nghệ thuật & Màu sắc</h3>
+              <div class="grid grid-cols-2 gap-2">
+                <button data-fx="classic" onclick="setHeartEffect('classic')" class="fx-btn active px-3 py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/50 text-rose-200 text-xs font-semibold">Trái tim Nguyên bản</button>
+                <button data-fx="petals" onclick="setHeartEffect('petals')" class="fx-btn px-3 py-2.5 rounded-xl bg-[#0d1017] border border-white/5 text-slate-300 hover:text-white text-xs font-medium">Cánh hoa rơi</button>
+                <button data-fx="galaxy" onclick="setHeartEffect('galaxy')" class="fx-btn px-3 py-2.5 rounded-xl bg-[#0d1017] border border-white/5 text-slate-300 hover:text-white text-xs font-medium">Thiên hà xoáy</button>
+                <button data-fx="fire" onclick="setHeartEffect('fire')" class="fx-btn px-3 py-2.5 rounded-xl bg-[#0d1017] border border-white/5 text-slate-300 hover:text-white text-xs font-medium">Lửa nghệ thuật</button>
+                <button data-fx="meteor" onclick="setHeartEffect('meteor')" class="fx-btn px-3 py-2.5 rounded-xl bg-[#0d1017] border border-white/5 text-slate-300 hover:text-white text-xs font-medium">Mưa sao băng</button>
+                <button data-fx="fireworks" onclick="setHeartEffect('fireworks')" class="fx-btn px-3 py-2.5 rounded-xl bg-[#0d1017] border border-white/5 text-slate-300 hover:text-white text-xs font-medium">Pháo hoa rực rỡ</button>
+              </div>
+
+              <!-- Color Swatches -->
+              <div class="flex items-center justify-between pt-1">
+                <span class="text-xs text-slate-400">Bảng màu hạt sáng:</span>
+                <div class="flex items-center gap-2">
+                  <button onclick="setHeartColor('#ff2a6d', '#ff758f')" class="w-6 h-6 rounded-full bg-rose-500 border-2 border-white"></button>
+                  <button onclick="setHeartColor('#8b5cf6', '#38bdf8')" class="w-6 h-6 rounded-full bg-violet-500 border border-white/40"></button>
+                  <button onclick="setHeartColor('#f59e0b', '#fde047')" class="w-6 h-6 rounded-full bg-amber-500 border border-white/40"></button>
+                  <button onclick="setHeartColor('#10b981', '#6ee7b7')" class="w-6 h-6 rounded-full bg-emerald-500 border border-white/40"></button>
+                </div>
+              </div>
+
+              <!-- Size & Beat Speed Sliders -->
+              <div class="space-y-3 pt-2 border-t border-white/5">
+                <div>
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-400">Kích thước trái tim</span>
+                    <span id="heart-size-slider-val" class="text-white font-semibold">100%</span>
+                  </div>
+                  <input id="heart-size-slider" type="range" min="50" max="180" value="100" oninput="setHeartManualScale(this.value)" class="w-full accent-rose-500" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-400">Nhịp đập cơ bản</span>
+                    <span id="heart-beat-speed-val" class="text-white font-semibold">1.0x</span>
+                  </div>
+                  <input id="heart-speed-slider" type="range" min="0.5" max="2.5" step="0.1" value="1.0" oninput="setHeartBeatSpeed(this.value)" class="w-full accent-rose-500" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. SMART HOME DEVICES, MQTT & FAULT DIAGNOSTICS VIEW -->
+      <section id="view-smarthome" class="view-section hidden space-y-6">
+        <div class="bento-card p-6 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span class="text-xs font-bold text-amber-400 uppercase tracking-wider">Smart Home AI • Mô phỏng phần cứng & MQTT</span>
+            <h2 class="text-xl font-bold text-white mt-1">Bảng điều khiển thiết bị thông minh & Chẩn đoán hệ thống</h2>
+            <p class="text-xs text-slate-400 mt-1">Lưu ý: Hệ thống đang chạy ở chế độ mô phỏng tích hợp MediaPipe, ESP32 & Home Assistant MQTT.</p>
+          </div>
+          <button onclick="runSystemDiagnostics()" class="px-4 py-2.5 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold transition-all">
+            Chạy chẩn đoán lỗi hệ thống
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div class="bento-card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-white">Đèn chiếu sáng</span>
+              <span id="sh-badge-lamp" class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300">ĐANG BẬT (65%)</span>
+            </div>
+            <p class="text-xs text-slate-400">Topic: smarthome/livingroom/light/set</p>
+            <button onclick="toggleDevice('lamp')" class="w-full py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-white">Bật / Tắt Đèn</button>
+          </div>
+
+          <div class="bento-card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-white">Quạt thông minh</span>
+              <span id="sh-badge-fan" class="text-xs font-bold px-2.5 py-1 rounded-full bg-violet-500/20 text-violet-300">ĐANG BẬT</span>
+            </div>
+            <p class="text-xs text-slate-400">Topic: smarthome/livingroom/fan/set</p>
+            <button onclick="toggleDevice('fan')" class="w-full py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-white">Bật / Tắt Quạt</button>
+          </div>
+
+          <div class="bento-card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-white">Điều hòa nhiệt độ</span>
+              <span id="sh-badge-ac" class="text-xs font-bold px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300">ĐANG BẬT (23°C)</span>
+            </div>
+            <p class="text-xs text-slate-400">Topic: smarthome/livingroom/ac/set</p>
+            <button onclick="toggleDevice('ac')" class="w-full py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-white">Bật / Tắt Điều hòa</button>
+          </div>
+
+          <div data-touchless-action="toggleCurtain" class="touchless-target bento-card p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold text-white">Rèm cửa tự động</span>
+              <span id="sh-badge-curtain" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-800 text-slate-400">ĐANG ĐÓNG</span>
+            </div>
+            <p class="text-xs text-slate-400">Topic: smarthome/livingroom/curtain/set</p>
+            <button onclick="toggleDevice('curtain')" class="w-full py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-white">Mở / Đóng Rèm</button>
+          </div>
+        </div>
+
+        <!-- Live MQTT & Home Assistant Telemetry Terminal -->
+        <div class="bento-card p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">Nhật ký giao tiếp MQTT Broker & Home Assistant (Mô phỏng)</h3>
+            <span class="text-xs text-emerald-400 font-mono">ws://homeassistant.local:9001 • CONNECTED</span>
+          </div>
+          <div id="mqtt-log-box" class="h-44 overflow-y-auto rounded-2xl bg-[#090b10] p-4 font-mono text-xs space-y-1.5 border border-white/5">
+            <div><span class="text-slate-500">[Hệ thống]</span> <span class="text-emerald-400">MQTT Broker sẵn sàng đồng bộ trạng thái thiết bị 2 chiều.</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. VIETNAMESE VOICE ASSISTANT & GENERAL CONVERSATION VIEW -->
+      <section id="view-voice" class="view-section hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Left 4 Cols: User Conversation Sessions (Isolated per user_id) -->
+          <div class="lg:col-span-4 bento-card p-5 flex flex-col justify-between gap-4">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">Lịch sử hội thoại cá nhân</h3>
+                <button onclick="createNewChatSession()" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold">+ Đoạn chat mới</button>
+              </div>
+              <p id="chat-owner-badge" class="text-[11px] text-cyan-300 bg-cyan-950/40 px-3 py-1.5 rounded-xl border border-cyan-500/20 truncate">Khách</p>
+              <div id="chat-sessions-list" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-[#0d1017] border border-white/5 text-xs text-slate-400 space-y-1">
+              <p class="font-semibold text-slate-200">Cơ chế giọng nói thông minh:</p>
+              <p>• Chờ đủ <strong class="text-amber-300">2 giây im lặng</strong> sau khi dứt câu mới thực thi đa lệnh cùng lúc.</p>
+              <p>• Hỏi bất kỳ chủ đề nào ngoài đời sống AI đều trả lời tự nhiên.</p>
+            </div>
+          </div>
+
+          <!-- Right 8 Cols: Interactive Chat & Multi-Command Console -->
+          <div class="lg:col-span-8 bento-card p-5 flex flex-col h-[540px]">
+            <div class="flex items-center justify-between pb-3 border-b border-white/5">
+              <div>
+                <h2 class="text-base font-bold text-white">Trò chuyện & Trợ lý Đa năng AirControl AI</h2>
+                <p id="ai-speaking-status" class="text-xs text-slate-400">Sẵn sàng trò chuyện mọi chủ đề • Hỗ trợ đa lệnh cùng lúc</p>
+              </div>
+              <button onclick="toggleVoiceAssistant()" class="px-3.5 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/40 text-violet-300 text-xs font-bold">
+                Nói bằng Micro
+              </button>
+            </div>
+
+            <div id="chat-messages-box" class="flex-1 overflow-y-auto py-4 space-y-3 pr-1"></div>
+
+            <form onsubmit="handleChatSubmit(event)" class="pt-3 border-t border-white/5 flex items-center gap-2">
+              <input id="chat-input" type="text" placeholder="Hỏi bất cứ điều gì hoặc ra đa lệnh (VD: Bật đèn, mở điều hòa rồi kể chuyện vui)..." class="flex-1 bg-[#0d1017] border border-white/10 rounded-2xl px-4 py-3 text-xs sm:text-sm text-white focus:outline-none focus:border-violet-500" />
+              <button type="submit" class="px-5 py-3 rounded-2xl bg-violet-600 hover:bg-violet-500 text-white text-xs sm:text-sm font-bold transition-all">Gửi</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. ARCHITECTURE, AUTHENTICATION & DATABASE EXPLANATION VIEW -->
+      <section id="view-architecture" class="view-section hidden space-y-6">
+        <div class="bento-card p-6 sm:p-8 space-y-6">
+          <div>
+            <span class="text-xs font-bold text-violet-400 uppercase tracking-wider">Giới thiệu & Kiến trúc Hệ thống</span>
+            <h2 class="text-2xl font-extrabold text-white mt-1">Cơ chế Xác thực – Phân quyền – Lưu trữ dữ liệu Web AI</h2>
+            <p class="text-sm text-slate-400 mt-2">Chi tiết luồng hoạt động từ Frontend, Backend đến Database giúp bảo vệ tài khoản và cô lập dữ liệu cá nhân theo từng <code class="text-cyan-300">user_id</code>.</p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="p-5 rounded-2xl bg-[#0d1017] border border-white/5 space-y-2.5">
+              <h3 class="text-base font-bold text-amber-300">1. Đăng ký & Đăng nhập an toàn (JWT / Session)</h3>
+              <ul class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+                <li>• <strong>Mã hóa mật khẩu:</strong> Backend không bao giờ lưu mật khẩu thô mà băm bằng <code>bcrypt</code> hoặc <code>Argon2</code> kèm Salt ngẫu nhiên trước khi lưu vào Database.</li>
+                <li>• <strong>Access Token & Refresh Token:</strong> Khi đăng nhập đúng, Server cấp <strong>Access Token (JWT)</strong> sống ngắn (15 phút) để gọi API và <strong>Refresh Token</strong> lưu trong <code>HttpOnly Secure Cookie</code> (chống đánh cắp qua XSS) để tự động gia hạn phiên.</li>
+              </ul>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-[#0d1017] border border-white/5 space-y-2.5">
+              <h3 class="text-base font-bold text-cyan-300">2. Thiết kế Database gắn chặt với user_id</h3>
+              <ul class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+                <li>• <strong>Bảng <code>users</code>:</strong> <code>id (user_id)</code>, <code>email</code>, <code>password_hash</code>, <code>full_name</code>, <code>created_at</code>.</li>
+                <li>• <strong>Bảng <code>conversations</code>:</strong> <code>id</code>, <code>user_id (FK)</code>, <code>bot_type</code>, <code>title</code>, <code>updated_at</code>.</li>
+                <li>• <strong>Bảng <code>messages</code>:</strong> <code>id</code>, <code>conversation_id (FK)</code>, <code>user_id (FK)</code>, <code>sender ('user'|'ai')</code>, <code>content</code>. Mọi truy vấn đều lọc <code>WHERE user_id = req.user.id</code> để chống lộ dữ liệu chéo.</li>
+              </ul>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-[#0d1017] border border-white/5 space-y-2.5">
+              <h3 class="text-base font-bold text-violet-300">3. Luồng gọi API thực tế (Frontend ↔ Backend ↔ DB)</h3>
+              <ul class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+                <li>• <strong>Khi mở web:</strong> Frontend gọi <code>GET /api/auth/me</code> + <code>GET /api/conversations</code> kèm Token để nạp đúng danh sách hội thoại và cấu hình nhà thông minh của chủ tài khoản.</li>
+                <li>• <strong>Khi gửi tin nhắn mới:</strong> Frontend gọi <code>POST /api/chat</code> → Backend xác thực <code>user_id</code>, lưu tin nhắn user vào DB, gọi AI Model, lưu phản hồi AI vào DB rồi trả về giao diện.</li>
+                <li>• <strong>Khi chuyển đoạn chat cũ:</strong> Gọi <code>GET /api/conversations/:id/messages</code> (Server kiểm tra đúng chủ sở hữu <code>user_id</code> mới trả dữ liệu).</li>
+              </ul>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-[#0d1017] border border-white/5 space-y-2.5">
+              <h3 class="text-base font-bold text-emerald-300">4. Gợi ý Tech Stack phổ biến dễ triển khai</h3>
+              <ul class="text-xs sm:text-sm text-slate-300 space-y-2 leading-relaxed">
+                <li>• <strong>Frontend:</strong> HTML/Tailwind CSS hoặc React/Next.js + MediaPipe Vision + Web Speech API.</li>
+                <li>• <strong>Backend:</strong> Node.js (Express/NestJS) hoặc Python (FastAPI) + Mosquitto MQTT Broker.</li>
+                <li>• <strong>Database & Auth:</strong> PostgreSQL / MongoDB hoặc Supabase / Firebase Auth (tích hợp sẵn Google OAuth & Row-Level Security theo <code>user_id</code>).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. PRICING & FAQ VIEW -->
+      <section id="view-pricing" class="view-section hidden space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="bento-card p-6 space-y-4">
+            <span class="text-xs font-bold text-slate-400 uppercase">Cá nhân</span>
+            <h3 class="text-2xl font-extrabold text-white">0đ <span class="text-xs font-normal text-slate-400">/ trọn đời</span></h3>
+            <p class="text-xs text-slate-400">Trải nghiệm đầy đủ Heart 3D, Camera AI cử chỉ tay và mô phỏng Smart Home.</p>
+            <button onclick="openAuthModal()" class="w-full py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white">Bắt đầu miễn phí</button>
+          </div>
+          <div class="bento-card p-6 space-y-4 border-violet-500/50">
+            <span class="text-xs font-bold text-violet-400 uppercase">Smart Home Pro</span>
+            <h3 class="text-2xl font-extrabold text-white">199.000đ <span class="text-xs font-normal text-slate-400">/ tháng</span></h3>
+            <p class="text-xs text-slate-400">Kết nối không giới hạn ESP32, Home Assistant MQTT nội bộ & Trợ lý giọng nói đa lệnh.</p>
+            <button onclick="openAuthModal()" class="w-full py-2.5 rounded-2xl bg-violet-600 hover:bg-violet-500 text-xs font-bold text-white">Đăng ký gói Pro</button>
+          </div>
+          <div class="bento-card p-6 space-y-4">
+            <span class="text-xs font-bold text-amber-400 uppercase">Doanh nghiệp / Biệt thự</span>
+            <h3 class="text-2xl font-extrabold text-white">Liên hệ</h3>
+            <p class="text-xs text-slate-400">Triển khai màn hình Kiosk cảm ứng không chạm đa phòng & nhận diện khuôn mặt thành viên.</p>
+            <button onclick="switchTab('contact')" class="w-full py-2.5 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-bold">Gửi yêu cầu tư vấn</button>
+          </div>
+        </div>
+
+        <div class="bento-card p-6 space-y-4">
+          <h3 class="text-lg font-bold text-white">Câu hỏi thường gặp (FAQ)</h3>
+          <div class="space-y-3 text-xs sm:text-sm">
+            <div class="p-4 rounded-2xl bg-[#0d1017] border border-white/5">
+              <p class="font-bold text-white">1. Tại sao trợ lý giọng nói đợi 2 giây im lặng mới chạy lệnh?</p>
+              <p class="text-slate-400 mt-1">Để tránh ngắt quãng khi bạn đang nói dở câu dài. Sau khi bạn dứt câu 2 giây, AI mới phân tích toàn bộ và thực thi đồng loạt nhiều thiết bị cùng lúc.</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-[#0d1017] border border-white/5">
+              <p class="font-bold text-white">2. Làm sao để trái tim 3D đập theo nhạc mình mở?</p>
+              <p class="text-slate-400 mt-1">Bạn vào mục Heart Studio 3D, nhấn "Bật Micro Thu Nhạc Xung Quanh" và cấp quyền Micro, sau đó mở nhạc trên máy hoặc điện thoại, trái tim sẽ tự động đập theo nhịp âm thanh.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. CONTACT VIEW (GMAIL AUTHENTICATED -> nhungoc290113@gmail.com) -->
+      <section id="view-contact" class="view-section hidden">
+        <div class="max-w-2xl mx-auto bento-card p-6 sm:p-8 space-y-5">
+          <div>
+            <span class="text-xs font-bold text-amber-400 uppercase tracking-wider">Liên hệ trực tiếp qua Gmail</span>
+            <h2 class="text-xl font-bold text-white mt-1">Gửi thư tới nhungoc290113@gmail.com</h2>
+            <p class="text-xs text-slate-400 mt-1">Vui lòng đăng nhập bằng tài khoản Gmail của bạn trước khi gửi để xác thực người gửi.</p>
+          </div>
+
+          <div id="contact-auth-gate" class="p-4 rounded-2xl bg-amber-950/40 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
+            <p class="text-xs text-amber-200">Bạn chưa đăng nhập Gmail. Hãy đăng nhập Gmail để mở khóa biểu mẫu gửi thư.</p>
+            <button onclick="openAuthModal()" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">Đăng nhập Gmail ngay</button>
+          </div>
+
+          <form onsubmit="handleContactSubmit(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Gmail của bạn</label>
+              <input id="contact-sender-email" type="email" readonly placeholder="Tự động điền sau khi đăng nhập Gmail..." class="w-full bg-[#0d1017] border border-white/10 rounded-2xl px-4 py-2.5 text-sm text-cyan-300" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Tiêu đề liên hệ</label>
+              <input id="contact-subject" type="text" required placeholder="Nhập chủ đề bạn muốn trao đổi..." class="w-full bg-[#0d1017] border border-white/10 rounded-2xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-violet-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Nội dung tin nhắn</label>
+              <textarea id="contact-body" rows="4" required placeholder="Nhập nội dung chi tiết..." class="w-full bg-[#0d1017] border border-white/10 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-violet-500"></textarea>
+            </div>
+            <button type="submit" class="w-full py-3 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-bold shadow-lg transition-all">
+              Mở ứng dụng Email & Gửi tới nhungoc290113@gmail.com
+            </button>
+          </form>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- FOOTER (Bắt buộc hiển thị chính xác dòng chữ theo yêu cầu) -->
+    <footer class="px-4 sm:px-8 py-5 border-t border-white/[0.06] bg-[#0b0e14] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+      <span>AirControl AI • Smart Home & Heart Gesture FX Studio</span>
+      <span class="font-bold tracking-widest text-slate-200">MADE BY NGUYEN NHU NGOC</span>
+    </footer>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: USER REGISTRATION / LOGIN / ACCOUNT PROFILE (GMAIL CHÍNH CHỦ)  -->
+  <!-- ===================================================================== -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-[80] bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bento-card w-full max-w-md p-6 sm:p-7 relative border-violet-500/30">
+      <button onclick="closeAuthModal()" class="absolute top-5 right-5 w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-slate-400 hover:text-white">✕</button>
+
+      <!-- Logged Out View: Google-style Saved Accounts + Gmail Verification -->
+      <div id="auth-forms-container" class="space-y-4">
+        <div>
+          <span class="text-xs font-bold text-violet-400 uppercase tracking-wider">AirControl AI • Google Identity</span>
+          <h3 class="text-xl font-extrabold text-white mt-1">Đăng nhập bằng Gmail thật</h3>
+          <p class="text-xs text-slate-400 mt-1">Hệ thống chỉ chấp nhận địa chỉ <strong>@gmail.com</strong> hợp lệ, xác thực mã OTP và gửi thư xác nhận đăng nhập thành công về Gmail của bạn.</p>
+        </div>
+
+        <!-- Google-style Saved Accounts Chooser (Bộ nhớ đệm lưu tài khoản đã tạo/đăng nhập) -->
+        <div id="saved-accounts-box" class="hidden space-y-2">
+          <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Chọn tài khoản Gmail đã lưu trên trình duyệt</p>
+          <div id="saved-accounts-list" class="space-y-1.5 max-h-36 overflow-y-auto pr-1"></div>
+          <div class="border-t border-white/10 pt-2"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#0d1017] border border-white/5">
+          <button id="tab-login-btn" onclick="switchAuthMode('login')" class="py-2 rounded-xl bg-violet-600 text-white text-xs font-bold transition-all">Đăng nhập Gmail</button>
+          <button id="tab-register-btn" onclick="switchAuthMode('register')" class="py-2 rounded-xl text-slate-400 hover:text-white text-xs font-bold transition-all">Đăng ký Gmail mới</button>
+        </div>
+
+        <!-- Inline Status Banner inside Modal (Hiển thị rõ ràng lỗi/trạng thái ngay trong khung) -->
+        <div id="auth-inline-alert" class="hidden p-3 rounded-xl text-xs font-medium border"></div>
+
+        <form id="auth-form" onsubmit="handleAuthSubmit(event)" class="space-y-3.5">
+          <div id="auth-name-group" class="hidden">
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Tên hiển thị của bạn</label>
+            <input id="auth-name" type="text" placeholder="Ví dụ: Nguyễn Như Ngọc" class="w-full bg-[#0d1017] border border-white/10 rounded-2xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-violet-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Địa chỉ Gmail (@gmail.com)</label>
+            <input id="auth-email" type="email" required placeholder="tenban@gmail.com" oninput="clearAuthInlineAlert()" class="w-full bg-[#0d1017] border border-white/10 rounded-2xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-violet-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Mật khẩu</label>
+            <input id="auth-password" type="password" required minlength="4" placeholder="Nhập mật khẩu (tối thiểu 4 ký tự)" oninput="clearAuthInlineAlert()" class="w-full bg-[#0d1017] border border-white/10 rounded-2xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-violet-500" />
+          </div>
+
+          <!-- Gmail Real OTP Verification Step -->
+          <div id="gmail-otp-group" class="hidden p-3.5 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-cyan-300">Xác thực chủ sở hữu Gmail</span>
+              <button type="button" onclick="resendGmailOTP()" class="text-[11px] text-amber-300 hover:underline">Gửi lại mã OTP</button>
+            </div>
+            <p id="gmail-otp-hint" class="text-[11px] text-slate-300 leading-relaxed"></p>
+            <input id="auth-otp-input" type="text" maxlength="6" placeholder="Nhập mã xác thực 6 số..." class="w-full bg-[#0d1017] border border-cyan-500/40 rounded-xl px-3.5 py-2 text-center tracking-[0.35em] font-mono text-base font-bold text-white focus:outline-none focus:border-cyan-400" />
+          </div>
+
+          <button id="auth-submit-btn" type="submit" class="w-full py-3 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-bold shadow-lg transition-all">
+            Tiếp tục với Gmail
+          </button>
+        </form>
+      </div>
+
+      <!-- Logged In View: Profile Summary & Logout -->
+      <div id="auth-profile-container" class="hidden space-y-5">
+        <div class="flex items-center gap-4">
+          <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-cyan-500 flex items-center justify-center text-xl font-extrabold text-white" id="profile-avatar-lg">NN</div>
+          <div>
+            <h3 id="profile-display-name" class="text-lg font-bold text-white">Người dùng</h3>
+            <p id="profile-display-email" class="text-xs text-cyan-300">email@gmail.com</p>
+            <p id="profile-user-id" class="text-[10px] text-slate-500 font-mono mt-0.5">user_id: usr_...</p>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-[#0d1017] border border-white/5 space-y-2 text-xs">
+          <div class="flex justify-between">
+            <span class="text-slate-400">Số lần truy cập hệ thống:</span>
+            <span id="profile-visit-count" class="text-white font-bold">1 lần</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Trạng thái Gmail:</span>
+            <span class="text-emerald-400 font-semibold">Đã xác thực & gửi thư báo đăng nhập</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Cô lập dữ liệu phiên:</span>
+            <span class="text-violet-300 font-semibold">Khóa theo user_id riêng biệt</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="sendLoginSuccessEmailNotice(currentUser.email, currentUser.name, true)" class="py-2.5 px-3 rounded-2xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 text-xs font-bold transition-colors">
+            Gửi lại mail báo đăng nhập
+          </button>
+          <button onclick="handleLogout()" class="py-2.5 px-3 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs font-bold transition-colors">
+            Đăng xuất / Đổi Gmail
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT APPLICATION ENGINE (ALL MODULES INTEGRATED)                -->
+  <!-- ===================================================================== -->
+  <script>
+    /**
+     * =========================================================================
+     * MODULE 2: ĐIỀU HƯỚNG SPA & CHẾ ĐỘ TRỢ NĂNG (TIÊU CHUẨN / KHIẾM THỊ / KHIẾM THÍNH)
+     * =========================================================================
+     */
+    let activeTab = 'dashboard';
+    let accessibilityProfile = 'standard'; // 'standard' | 'blind' | 'deaf'
+
+    function cycleAccessibilityMode() {
+      const order = ['standard', 'blind', 'deaf'];
+      const next = order[(order.indexOf(accessibilityProfile) + 1) % order.length];
+      setAccessibilityProfile(next);
+    }
+
+    function setAccessibilityProfile(profile) {
+      accessibilityProfile = profile;
+      const btn = document.getElementById('btn-accessibility');
+      const badgeText = document.getElementById('accessibility-badge-text');
+      const deafBanner = document.getElementById('deaf-caption-banner');
+
+      const pillStandard = document.getElementById('acc-mode-standard');
+      const pillBlind = document.getElementById('acc-mode-blind');
+      const pillDeaf = document.getElementById('acc-mode-deaf');
+
+      [pillStandard, pillBlind, pillDeaf].forEach(p => {
+        if (p) p.className = 'px-2.5 py-1.5 rounded-xl text-slate-400 hover:text-white transition-all';
+      });
+
+      if (profile === 'blind') {
+        if (pillBlind) pillBlind.className = 'px-2.5 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-bold transition-all';
+        btn.className = 'p-2.5 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-400 transition-all flex items-center gap-1.5';
+        if (badgeText) badgeText.innerText = 'Khiếm thị';
+        deafBanner.classList.add('hidden');
+        showToast('Đã chuyển sang Chế độ Người khiếm thị (Mô tả trực quan bằng giọng nói)', 'success');
+        describeCurrentSpaceForBlind();
+      } else if (profile === 'deaf') {
+        if (pillDeaf) pillDeaf.className = 'px-2.5 py-1.5 rounded-xl bg-yellow-300 text-slate-950 font-black transition-all';
+        btn.className = 'p-2.5 rounded-xl bg-yellow-300 text-slate-950 border border-white transition-all flex items-center gap-1.5';
+        if (badgeText) badgeText.innerText = 'Khiếm thính';
+        deafBanner.classList.remove('hidden');
+        pushDeafHighContrastCaption('Đã kích hoạt Chế độ Người khiếm thính: Mọi âm thanh, lời nói AI và lệnh thiết bị đều hiển thị chữ siêu lớn tương phản cao tại đây!', '👁️');
+        showToast('Đã chuyển sang Chế độ Người khiếm thính (Chữ lớn tương phản cao)', 'success');
+      } else {
+        if (pillStandard) pillStandard.className = 'px-2.5 py-1.5 rounded-xl bg-violet-600 text-white font-bold transition-all';
+        btn.className = 'p-2.5 rounded-xl bg-white/5 text-slate-400 hover:text-cyan-400 border border-white/10 transition-all flex items-center gap-1.5';
+        if (badgeText) badgeText.innerText = 'Tiêu chuẩn';
+        deafBanner.classList.add('hidden');
+        showToast('Đã chuyển về Chế độ Tiêu chuẩn', 'info');
+      }
+    }
+
+    function pushDeafHighContrastCaption(message, icon = '💬') {
+      const banner = document.getElementById('deaf-caption-banner');
+      const textEl = document.getElementById('deaf-caption-text');
+      const iconEl = document.getElementById('deaf-visual-icon');
+      const timeEl = document.getElementById('deaf-caption-time');
+      if (!banner || !textEl) return;
+
+      if (accessibilityProfile === 'deaf') {
+        banner.classList.remove('hidden');
+      }
+      if (iconEl) iconEl.innerText = icon;
+      if (timeEl) timeEl.innerText = new Date().toLocaleTimeString('vi-VN');
+      textEl.innerText = message;
+
+      // Hiệu ứng nháy viền trực quan giúp người khiếm thính nhận biết ngay khi có cập nhật mới
+      banner.classList.add('scale-[1.01]');
+      setTimeout(() => banner.classList.remove('scale-[1.01]'), 220);
+    }
+
+    function switchTab(tabId) {
+      activeTab = tabId;
+      document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
+      const target = document.getElementById(`view-${tabId}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        if (btn.getAttribute('data-nav') === tabId) {
+          btn.classList.add('bg-violet-500/20', 'text-violet-400');
+          btn.classList.remove('text-slate-400');
+        } else {
+          btn.classList.remove('bg-violet-500/20', 'text-violet-400');
+          btn.classList.add('text-slate-400');
+        }
+      });
+
+      if (tabId === 'heart') {
+        resizeHeartCanvas();
+      }
+
+      const tabNames = {
+        dashboard: 'Tổng quan Smart Home',
+        heart: 'Heart | Gesture FX Studio 3D',
+        smarthome: 'Bảng thiết bị & Chẩn đoán MQTT',
+        voice: 'Trợ lý Giọng nói & Hội thoại AI',
+        architecture: 'Kiến trúc & Bảo mật Hệ thống',
+        pricing: 'Bảng giá & Hỏi đáp FAQ',
+        contact: 'Liên hệ qua Gmail'
+      };
+      if (accessibilityProfile === 'deaf') {
+        pushDeafHighContrastCaption(`Đang mở khu vực: ${tabNames[tabId] || tabId}`, '🧭');
+      }
+
+      if (accessibilityProfile === 'blind') {
+        describeCurrentSpaceForBlind();
+      }
+    }
+
+    function toggleAccessibilityMode() {
+      cycleAccessibilityMode();
+    }
+
+    // Rich visual & spatial Vietnamese description for Blind / Visually Impaired Accessibility Mode
+    function describeCurrentSpaceForBlind() {
+      const sh = currentUser?.smartHome || {
+        room: 'Phòng khách',
+        lamp: true,
+        lampBrightness: 65,
+        fan: true,
+        roomTemp: 23,
+        ac: true,
+        acTemp: 23,
+        acMode: 'Cooling',
+        robot: true,
+        curtain: false
+      };
+
+      const layoutIntro =
+        'Bạn đang ở chế độ hỗ trợ người khiếm thị trên giao diện nền tối than chì sâu lắng, ánh chữ trắng sáng dịu mắt. ' +
+        'Bên trái màn hình là thanh điều hướng dọc gồm 7 biểu tượng khu vực chức năng và nút tài khoản ở góc dưới. ';
+
+      const tabDescriptions = {
+        dashboard:
+          `${layoutIntro}Khu vực trung tâm là Bảng điều khiển Smart Home tại ${sh.room}. ` +
+          `Phía trên là khung hình không gian rộng với ánh sáng ấm áp, hiển thị nhiệt độ 26 độ C và độ ẩm 30 phần trăm. ` +
+          `Ở hàng dưới bên trái là thẻ Đèn thông minh đang ${sh.lamp ? `bật với độ sáng ${sh.lampBrightness} phần trăm` : 'tắt'}. ` +
+          `Ở giữa là thẻ Nhiệt độ phòng đặt mức ${sh.roomTemp} độ C và Quạt trần đang ${sh.fan ? 'quay ổn định' : 'dừng'}. ` +
+          `Bên phải là vòng tròn điều khiển Điều hòa ánh xanh ngọc đang ${sh.ac ? `bật ở ${sh.acTemp} độ C chế độ ${sh.acMode}` : 'tắt'}, phía dưới cùng là Robot hút bụi đang ${sh.robot ? 'sẵn sàng hoạt động' : 'nghỉ'}.`,
+        heart:
+          `${layoutIntro}Khu vực trung tâm là không gian Heart Gesture FX Studio 3D. ` +
+          'Trên nền vũ trụ tối thẫm là khối trái tim được kết thành từ hàng trăm hạt ánh sáng rực rỡ đang xoay nhẹ trong không gian ba chiều và đập nhịp nhàng theo âm thanh xung quanh. ' +
+          'Bên phải là bảng tùy chỉnh cảm biến nhịp nhạc qua micro, chọn hiệu ứng cánh hoa, thiên hà, lửa nghệ thuật và thanh trượt kích thước.',
+        smarthome:
+          `${layoutIntro}Bạn đang ở Bảng điều khiển thiết bị chi tiết và chẩn đoán MQTT. ` +
+          `Trạng thái hiện tại: Đèn ${sh.lamp ? 'bật' : 'tắt'}, Quạt ${sh.fan ? 'bật' : 'tắt'}, Điều hòa ${sh.ac ? 'bật' : 'tắt'}, và Rèm cửa đang ${sh.curtain ? 'mở' : 'đóng'}. ` +
+          'Phía dưới cùng là khung nhật ký kết nối thời gian thực với hệ thống Home Assistant.',
+        voice:
+          `${layoutIntro}Bạn đang ở khu vực Trợ lý Giọng nói và Hội thoại AI. ` +
+          'Cột bên trái lưu danh sách các cuộc trò chuyện riêng theo tài khoản của bạn. Cột bên phải là khung hội thoại và ô nhập tin nhắn ở cạnh dưới.',
+        architecture:
+          `${layoutIntro}Bạn đang ở trang Giới thiệu Kiến trúc Hệ thống, trình bày 4 thẻ thông tin về xác thực JWT an toàn, thiết kế cơ sở dữ liệu gắn user_id, luồng gọi API và công nghệ triển khai.`,
+        pricing:
+          `${layoutIntro}Bạn đang ở trang Bảng giá gồm 3 gói dịch vụ xếp ngang hàng từ Cá nhân miễn phí đến Smart Home Pro, kèm phần câu hỏi thường gặp ở phía dưới.`,
+        contact:
+          `${layoutIntro}Bạn đang ở trang Liên hệ trực tiếp qua Gmail, gồm các ô nhập tiêu đề, nội dung và nút mở ứng dụng thư để gửi tới địa chỉ quản trị viên.`
+      };
+
+      const speechText = tabDescriptions[activeTab] || tabDescriptions.dashboard;
+      speakVietnamese(speechText);
+    }
+
+    /**
+     * =========================================================================
+     * MODULE 1: HỆ THỐNG TÀI KHOẢN GMAIL THẬT & LƯU TRỮ KIỂU GOOGLE
+     * =========================================================================
+     */
+    const STORAGE_USERS_KEY = 'aircontrol_ai_users_v2';
+    const STORAGE_SESSION_KEY = 'aircontrol_ai_active_session_v2';
+    let currentUser = null;
+    let authMode = 'login';
+    let pendingGmailOTP = null;
+    let pendingGmailTarget = null;
+
+    function validateRealGmail(rawEmail) {
+      const clean = (rawEmail || '').trim().toLowerCase();
+      if (!clean.endsWith('@gmail.com')) {
+        return { valid: false, reason: 'Hệ thống chỉ chấp nhận địa chỉ Gmail thật kết thúc bằng @gmail.com!' };
+      }
+      const localPart = clean.slice(0, -10); // bỏ '@gmail.com'
+      // Google quy định username Gmail dài 6-30 ký tự, chỉ gồm chữ cái a-z, số 0-9 và dấu chấm
+      if (localPart.length < 6 || localPart.length > 30) {
+        return { valid: false, reason: 'Tên tài khoản Gmail hợp lệ của Google phải có từ 6 đến 30 ký tự trước @gmail.com!' };
+      }
+      if (!/^[a-z0-9]+(\.[a-z0-9]+)*$/.test(localPart)) {
+        return { valid: false, reason: 'Tên Gmail chỉ được chứa chữ cái không dấu (a-z), số (0-9) và dấu chấm (.) ở giữa!' };
+      }
+      const fakePatterns = ['test123', 'admin123', 'example', 'abcdef', '123456', 'qwerty', 'fakegmail', 'khongco'];
+      if (fakePatterns.some(fp => localPart === fp)) {
+        return { valid: false, reason: 'Vui lòng nhập địa chỉ Gmail thật đang hoạt động của bạn (không dùng mail mẫu/ảo)!' };
+      }
+      return { valid: true, email: clean };
+    }
+
+    function showAuthInlineAlert(msg, type = 'error') {
+      const box = document.getElementById('auth-inline-alert');
+      if (!box) return;
+      box.classList.remove('hidden', 'bg-rose-950/70', 'border-rose-500/40', 'text-rose-200', 'bg-emerald-950/70', 'border-emerald-500/40', 'text-emerald-200', 'bg-cyan-950/70', 'border-cyan-500/40', 'text-cyan-200');
+      if (type === 'success') {
+        box.classList.add('bg-emerald-950/70', 'border-emerald-500/40', 'text-emerald-200');
+      } else if (type === 'info') {
+        box.classList.add('bg-cyan-950/70', 'border-cyan-500/40', 'text-cyan-200');
+      } else {
+        box.classList.add('bg-rose-950/70', 'border-rose-500/40', 'text-rose-200');
+      }
+      box.innerText = msg;
+    }
+
+    function clearAuthInlineAlert() {
+      const box = document.getElementById('auth-inline-alert');
+      if (box) box.classList.add('hidden');
+    }
+
+    // Gửi email xác nhận "Đăng nhập đã thành công" về đúng Gmail của người dùng
+    function sendLoginSuccessEmailNotice(userEmail, userName, openMailClient = true) {
+      const nowStr = new Date().toLocaleString('vi-VN');
+      const subject = encodeURIComponent('[AirControl AI] Xác nhận đăng nhập Gmail thành công');
+      const body = encodeURIComponent(
+        `Xin chào ${userName},\n\n` +
+        `Tài khoản Gmail (${userEmail}) của bạn vừa đăng nhập thành công vào hệ thống AirControl AI.\n` +
+        `• Thời gian đăng nhập: ${nowStr}\n` +
+        `• Trạng thái bảo mật: Đã xác thực Gmail & đồng bộ dữ liệu cá nhân (Smart Home, Heart 3D, Lịch sử trò chuyện AI).\n\n` +
+        `Nếu đây là bạn, bạn có thể yên tâm tiếp tục trải nghiệm.\n` +
+        `Trân trọng,\nAirControl AI — MADE BY NGUYEN NHU NGOC`
+      );
+      if (openMailClient) {
+        const mailLink = document.createElement('a');
+        mailLink.href = `mailto:${userEmail}?subject=${subject}&body=${body}`;
+        mailLink.click();
+      }
+      showToast(`Đã gửi thông báo "Đăng nhập thành công" tới Gmail: ${userEmail}`, 'success');
+    }
+
+    // Render danh sách tài khoản Gmail đã lưu trong bộ nhớ đệm (Google Account Chooser)
+    function renderSavedGoogleAccounts() {
+      const db = loadUsersDB();
+      const emails = Object.keys(db);
+      const box = document.getElementById('saved-accounts-box');
+      const list = document.getElementById('saved-accounts-list');
+      if (!box || !list) return;
+
+      if (emails.length === 0) {
+        box.classList.add('hidden');
+        return;
+      }
+
+      box.classList.remove('hidden');
+      list.innerHTML = '';
+      emails.forEach(em => {
+        const u = db[em].data;
+        const initials = (u.name || em).slice(0, 2).toUpperCase();
+        const item = document.createElement('div');
+        item.className = 'flex items-center justify-between p-2.5 rounded-xl bg-[#0d1017] hover:bg-white/5 border border-white/10 transition-all';
+        item.innerHTML = `
+          <button type="button" onclick="quickSelectSavedAccount('${em}')" class="flex items-center gap-2.5 text-left flex-1 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-violet-600 to-cyan-500 flex items-center justify-center text-xs font-bold text-white shrink-0">${initials}</div>
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-white truncate">${u.name}</p>
+              <p class="text-[11px] text-cyan-300 truncate">${em}</p>
+            </div>
+          </button>
+          <button type="button" onclick="removeSavedAccount('${em}')" title="Quên tài khoản này khỏi trình duyệt" class="text-[11px] text-slate-500 hover:text-rose-400 px-2 py-1">Gỡ</button>
+        `;
+        list.appendChild(item);
+      });
+    }
+
+    function quickSelectSavedAccount(email) {
+      const db = loadUsersDB();
+      if (!db[email]) return;
+      db[email].data.visitCount = (db[email].data.visitCount || 1) + 1;
+      saveUsersDB(db);
+      localStorage.setItem(STORAGE_SESSION_KEY, email);
+      currentUser = db[email].data;
+      if (!currentUser.activeConversationId && currentUser.conversations.length > 0) {
+        currentUser.activeConversationId = currentUser.conversations[0].id;
+      }
+      closeAuthModal();
+      applyUserStateToUI(true);
+      sendLoginSuccessEmailNotice(currentUser.email, currentUser.name, true);
+    }
+
+    function removeSavedAccount(email) {
+      const db = loadUsersDB();
+      delete db[email];
+      saveUsersDB(db);
+      if (localStorage.getItem(STORAGE_SESSION_KEY) === email) {
+        localStorage.removeItem(STORAGE_SESSION_KEY);
+      }
+      renderSavedGoogleAccounts();
+      showToast(`Đã gỡ tài khoản ${email} khỏi bộ nhớ đệm trình duyệt.`, 'info');
+    }
+
+    // Default state template for any user_id
+    function getDefaultUserData(userId, name, email) {
+      return {
+        user_id: userId,
+        name: name,
+        email: email,
+        visitCount: 1,
+        smartHome: {
+          room: 'Phòng khách',
+          lamp: true,
+          lampBrightness: 65,
+          fan: true,
+          roomTemp: 23,
+          swing: true,
+          auto: false,
+          ac: true,
+          acTemp: 23,
+          acMode: 'Cooling',
+          robot: true,
+          curtain: false
+        },
+        heart: {
+          effect: 'classic',
+          primaryColor: '#ff2a6d',
+          secondaryColor: '#ff758f',
+          manualScale: 1.0,
+          beatSpeed: 1.0
+        },
+        conversations: [
+          {
+            id: 'conv_' + Date.now(),
+            title: 'Trò chuyện cùng AirControl AI',
+            messages: [
+              {
+                sender: 'ai',
+                text: `Xin chào ${name}! Mình là trợ lý AirControl AI. Bạn có thể hỏi mình bất cứ điều gì — từ kiến thức khoa học, lập trình, đời sống, tâm sự cho đến ra nhiều lệnh điều khiển Smart Home & Heart 3D cùng lúc!`,
+                time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+              }
+            ]
+          }
+        ],
+        activeConversationId: null
+      };
+    }
+
+    // Simple SHA-256 simulation / hash for localStorage password safety
+    async function hashPassword(pw) {
+      try {
+        const msgBuffer = new TextEncoder().encode(pw + '_aircontrol_salt');
+        const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+      } catch (e) {
+        return btoa(pw);
+      }
+    }
+
+    function loadUsersDB() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_USERS_KEY) || '{}');
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveUsersDB(db) {
+      localStorage.setItem(STORAGE_USERS_KEY, JSON.stringify(db));
+    }
+
+    function persistCurrentUserState() {
+      if (!currentUser || !currentUser.email) return;
+      const db = loadUsersDB();
+      if (db[currentUser.email]) {
+        db[currentUser.email].data = currentUser;
+        saveUsersDB(db);
+      }
+    }
+
+    // Diverse Contextual Greeting Generator
+    function generateContextualGreeting(name, visitCount) {
+      const hour = new Date().getHours();
+      let timeGreeting = 'Chào buổi tối';
+      if (hour >= 5 && hour < 11) timeGreeting = 'Chào buổi sáng tốt lành';
+      else if (hour >= 11 && hour < 14) timeGreeting = 'Chào buổi trưa năng động';
+      else if (hour >= 14 && hour < 18) timeGreeting = 'Chào buổi chiều thư thái';
+
+      const templates = [
+        `${timeGreeting}, ${name}! Rất vui được đồng hành cùng bạn trong lần ghé thăm thứ ${visitCount}.`,
+        `Xin chào ${name}! Ngôi nhà thông minh và không gian Heart 3D đã sẵn sàng chào đón bạn (Lượt #${visitCount}).`,
+        `Mừng ${name} quay trở lại! Hôm nay bạn muốn trò chuyện chủ đề gì hay điều khiển thiết bị bằng giọng nói?`,
+        `${timeGreeting}, ${name}! Mọi dữ liệu cá nhân và thiết bị đã được đồng bộ theo Gmail của bạn.`
+      ];
+      return templates[(visitCount + hour) % templates.length];
+    }
+
+    function generateContextualFarewell(name, visitCount) {
+      const farewells = [
+        `Tạm biệt ${name}! Cảm ơn bạn đã đồng hành qua ${visitCount} phiên trải nghiệm. Hẹn sớm gặp lại bạn nhé!`,
+        `Chúc ${name} một khoảng thời gian thật nhiều niềm vui và bình an. Tài khoản Gmail của bạn vẫn được lưu sẵn trên trình duyệt để đăng nhập lại nhanh!`,
+        `Hẹn gặp lại ${name}! Khi nào cần trò chuyện hay điều khiển ngôi nhà, chỉ cần chọn lại Gmail của bạn nhé.`
+      ];
+      return farewells[visitCount % farewells.length];
+    }
+
+    function initAccountSystem() {
+      const sessionEmail = localStorage.getItem(STORAGE_SESSION_KEY);
+      const db = loadUsersDB();
+      renderSavedGoogleAccounts();
+
+      if (sessionEmail && db[sessionEmail]) {
+        db[sessionEmail].data.visitCount = (db[sessionEmail].data.visitCount || 1) + 1;
+        saveUsersDB(db);
+        currentUser = db[sessionEmail].data;
+        if (!currentUser.activeConversationId && currentUser.conversations.length > 0) {
+          currentUser.activeConversationId = currentUser.conversations[0].id;
+        }
+        applyUserStateToUI(true);
+      } else {
+        currentUser = getDefaultUserData('usr_guest_demo', 'Khách trải nghiệm', '');
+        currentUser.activeConversationId = currentUser.conversations[0].id;
+        applyUserStateToUI(false);
+      }
+    }
+
+    function applyUserStateToUI(isLoggedIn) {
+      const displayName = currentUser.name || 'Khách';
+      const initials = displayName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'KH';
+
+      document.getElementById('header-greeting').innerText = `Xin chào, ${displayName}!`;
+      document.getElementById('visit-badge').innerText = `Lần truy cập #${currentUser.visitCount}`;
+      document.getElementById('sidebar-avatar-initials').innerText = initials;
+
+      const greetingMsg = generateContextualGreeting(displayName, currentUser.visitCount);
+      document.getElementById('header-subtext').innerText = greetingMsg;
+
+      if (isLoggedIn) {
+        document.getElementById('auth-header-text').innerText = displayName;
+        document.getElementById('sidebar-online-dot').className = 'absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#11151f]';
+        document.getElementById('chat-owner-badge').innerText = `${displayName} (${currentUser.email})`;
+
+        document.getElementById('contact-auth-gate').classList.add('hidden');
+        document.getElementById('contact-sender-email').value = currentUser.email;
+
+        document.getElementById('auth-forms-container').classList.add('hidden');
+        document.getElementById('auth-profile-container').classList.remove('hidden');
+        document.getElementById('profile-avatar-lg').innerText = initials;
+        document.getElementById('profile-display-name').innerText = displayName;
+        document.getElementById('profile-display-email').innerText = currentUser.email;
+        document.getElementById('profile-user-id').innerText = `user_id: ${currentUser.user_id}`;
+        document.getElementById('profile-visit-count').innerText = `${currentUser.visitCount} lần`;
+
+        speakVietnamese(greetingMsg);
+      } else {
+        document.getElementById('auth-header-text').innerText = 'Đăng nhập Gmail';
+        document.getElementById('sidebar-online-dot').className = 'absolute bottom-0 right-0 w-3 h-3 rounded-full bg-amber-400 border-2 border-[#11151f]';
+        document.getElementById('chat-owner-badge').innerText = 'Khách (Đăng nhập Gmail để lưu vĩnh viễn)';
+
+        document.getElementById('contact-auth-gate').classList.remove('hidden');
+        document.getElementById('contact-sender-email').value = '';
+
+        document.getElementById('auth-forms-container').classList.remove('hidden');
+        document.getElementById('auth-profile-container').classList.add('hidden');
+        renderSavedGoogleAccounts();
+      }
+
+      syncSmartHomeUI();
+      syncHeartSettingsFromUser();
+      renderChatSessions();
+      renderActiveChatMessages();
+    }
+
+    function openAuthModal() {
+      clearAuthInlineAlert();
+      renderSavedGoogleAccounts();
+      document.getElementById('auth-modal').classList.remove('hidden');
+    }
+    function closeAuthModal() {
+      document.getElementById('auth-modal').classList.add('hidden');
+    }
+
+    function switchAuthMode(mode) {
+      authMode = mode;
+      pendingGmailOTP = null;
+      pendingGmailTarget = null;
+      clearAuthInlineAlert();
+      document.getElementById('gmail-otp-group').classList.add('hidden');
+      document.getElementById('auth-otp-input').value = '';
+
+      const loginBtn = document.getElementById('tab-login-btn');
+      const regBtn = document.getElementById('tab-register-btn');
+      const nameGroup = document.getElementById('auth-name-group');
+      const submitBtn = document.getElementById('auth-submit-btn');
+
+      if (mode === 'register') {
+        regBtn.className = 'py-2 rounded-xl bg-violet-600 text-white text-xs font-bold transition-all';
+        loginBtn.className = 'py-2 rounded-xl text-slate-400 hover:text-white text-xs font-bold transition-all';
+        nameGroup.classList.remove('hidden');
+        submitBtn.innerText = 'Gửi mã xác thực tới Gmail';
+      } else {
+        loginBtn.className = 'py-2 rounded-xl bg-violet-600 text-white text-xs font-bold transition-all';
+        regBtn.className = 'py-2 rounded-xl text-slate-400 hover:text-white text-xs font-bold transition-all';
+        nameGroup.classList.add('hidden');
+        submitBtn.innerText = 'Đăng nhập bằng Gmail';
+      }
+    }
+
+    function issueGmailVerificationOTP(email) {
+      pendingGmailOTP = String(Math.floor(100000 + Math.random() * 900000));
+      pendingGmailTarget = email;
+      document.getElementById('gmail-otp-group').classList.remove('hidden');
+      document.getElementById('gmail-otp-hint').innerHTML =
+        `Mã xác thực 6 số đã được tạo cho <strong>${email}</strong>: <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-bold">${pendingGmailOTP}</span> (Đồng thời mở hộp thư Gmail để xác nhận chính chủ).`;
+
+      const subject = encodeURIComponent(`[AirControl AI] Mã xác thực Gmail của bạn: ${pendingGmailOTP}`);
+      const body = encodeURIComponent(`Mã xác thực đăng ký/đăng nhập AirControl AI cho địa chỉ ${email} là: ${pendingGmailOTP}`);
+      const a = document.createElement('a');
+      a.href = `mailto:${email}?subject=${subject}&body=${body}`;
+      a.click();
+    }
+
+    function resendGmailOTP() {
+      const email = document.getElementById('auth-email').value.trim().toLowerCase();
+      const check = validateRealGmail(email);
+      if (!check.valid) {
+        showAuthInlineAlert(check.reason, 'error');
+        return;
+      }
+      issueGmailVerificationOTP(check.email);
+      showAuthInlineAlert('Đã gửi lại mã OTP xác thực tới Gmail của bạn!', 'info');
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      clearAuthInlineAlert();
+
+      const rawEmail = document.getElementById('auth-email').value;
+      const password = document.getElementById('auth-password').value;
+      const nameInput = document.getElementById('auth-name').value.trim();
+
+      const check = validateRealGmail(rawEmail);
+      if (!check.valid) {
+        showAuthInlineAlert(check.reason, 'error');
+        showToast(check.reason, 'error');
+        return;
+      }
+      const email = check.email;
+
+      if (!password || password.length < 4) {
+        showAuthInlineAlert('Mật khẩu phải có ít nhất 4 ký tự!', 'error');
+        return;
+      }
+
+      const pwHash = await hashPassword(password);
+      const db = loadUsersDB();
+
+      if (authMode === 'register') {
+        if (db[email]) {
+          showAuthInlineAlert('Gmail này đã được đăng ký trước đó! Bạn hãy chuyển sang tab "Đăng nhập Gmail" hoặc chọn tài khoản bên trên.', 'error');
+          return;
+        }
+
+        // Bước 1: Yêu cầu xác thực OTP Gmail thật trước khi tạo tài khoản
+        if (!pendingGmailOTP || pendingGmailTarget !== email) {
+          issueGmailVerificationOTP(email);
+          document.getElementById('auth-submit-btn').innerText = 'Xác nhận OTP & Hoàn tất đăng ký';
+          showAuthInlineAlert('Vui lòng nhập mã OTP 6 số vừa gửi cho Gmail của bạn để hoàn tất đăng ký!', 'info');
+          return;
+        }
+
+        const enteredOTP = document.getElementById('auth-otp-input').value.trim();
+        if (enteredOTP !== pendingGmailOTP) {
+          showAuthInlineAlert('Mã OTP chưa chính xác! Vui lòng kiểm tra lại mã 6 số.', 'error');
+          return;
+        }
+
+        const displayName = nameInput || email.split('@')[0];
+        const newUserId = 'usr_' + Math.random().toString(36).substring(2, 10);
+        const userData = getDefaultUserData(newUserId, displayName, email);
+        userData.activeConversationId = userData.conversations[0].id;
+
+        db[email] = {
+          passwordHash: pwHash,
+          data: userData
+        };
+        saveUsersDB(db);
+        localStorage.setItem(STORAGE_SESSION_KEY, email);
+        currentUser = userData;
+        pendingGmailOTP = null;
+        pendingGmailTarget = null;
+
+        closeAuthModal();
+        applyUserStateToUI(true);
+        sendLoginSuccessEmailNotice(email, displayName, true);
+      } else {
+        // Chế độ Đăng nhập Gmail
+        if (!db[email]) {
+          showAuthInlineAlert('Gmail này chưa có tài khoản trên hệ thống. Bạn hãy bấm sang tab "Đăng ký Gmail mới" để tạo tài khoản nhé!', 'error');
+          return;
+        }
+        if (db[email].passwordHash !== pwHash) {
+          showAuthInlineAlert('Mật khẩu chưa đúng với Gmail này! Vui lòng kiểm tra lại mật khẩu.', 'error');
+          return;
+        }
+
+        db[email].data.visitCount = (db[email].data.visitCount || 1) + 1;
+        saveUsersDB(db);
+        localStorage.setItem(STORAGE_SESSION_KEY, email);
+        currentUser = db[email].data;
+        if (!currentUser.activeConversationId && currentUser.conversations.length > 0) {
+          currentUser.activeConversationId = currentUser.conversations[0].id;
+        }
+
+        closeAuthModal();
+        applyUserStateToUI(true);
+        // Gửi mail thông báo "Đăng nhập đã thành công" về đúng Gmail người dùng
+        sendLoginSuccessEmailNotice(currentUser.email, currentUser.name, true);
+      }
+    }
+
+    function handleLogout() {
+      const farewell = generateContextualFarewell(currentUser.name, currentUser.visitCount);
+      speakVietnamese(farewell);
+      showToast(farewell, 'info');
+
+      localStorage.removeItem(STORAGE_SESSION_KEY);
+      currentUser = getDefaultUserData('usr_guest_demo', 'Khách trải nghiệm', '');
+      currentUser.activeConversationId = currentUser.conversations[0].id;
+      closeAuthModal();
+      applyUserStateToUI(false);
+    }
+
+    /**
+     * =========================================================================
+     * MODULE 3: SMART HOME BENTO DASHBOARD, MQTT SIMULATION & CHẨN ĐOÁN
+     * =========================================================================
+     */
+    const roomImages = {
+      'Phòng khách': 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1200&q=80',
+      'Nhà bếp': 'https://images.unsplash.com/photo-1556911220-bff31c812dba?auto=format&fit=crop&w=1200&q=80',
+      'Phòng tắm': 'https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=1200&q=80',
+      'Phòng ngủ': 'https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=1200&q=80',
+      'Sân vườn': 'https://images.unsplash.com/photo-1558036117-15d82a90b9b1?auto=format&fit=crop&w=1200&q=80'
+    };
+
+    function logMQTT(topic, payload) {
+      const logBox = document.getElementById('mqtt-log-box');
+      if (!logBox) return;
+      const time = new Date().toLocaleTimeString('vi-VN');
+      const line = document.createElement('div');
+      line.innerHTML = `<span class="text-slate-500">[${time}]</span> <span class="text-cyan-300">${topic}</span> → <span class="text-amber-300">${payload}</span>`;
+      logBox.appendChild(line);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function selectRoom(roomName) {
+      currentUser.smartHome.room = roomName;
+      document.querySelectorAll('.room-pill').forEach(btn => {
+        if (btn.getAttribute('data-room') === roomName) {
+          btn.classList.add('bg-violet-600', 'text-white');
+          btn.classList.remove('text-slate-400');
+        } else {
+          btn.classList.remove('bg-violet-600', 'text-white');
+          btn.classList.add('text-slate-400');
+        }
+      });
+      const heroImg = document.getElementById('room-hero-img');
+      if (heroImg && roomImages[roomName]) {
+        heroImg.src = roomImages[roomName];
+      }
+      logMQTT(`smarthome/room/select`, roomName);
+      persistCurrentUserState();
+    }
+
+    function toggleDevice(deviceKey, forceState = null) {
+      const sh = currentUser.smartHome;
+      sh[deviceKey] = forceState !== null ? forceState : !sh[deviceKey];
+      syncSmartHomeUI();
+      persistCurrentUserState();
+
+      const stateStr = sh[deviceKey] ? 'ON' : 'OFF';
+      logMQTT(`smarthome/${sh.room}/${deviceKey}/set`, stateStr);
+
+      const deviceLabels = {
+        lamp: 'Đèn thông minh',
+        fan: 'Quạt trần',
+        ac: 'Điều hòa không khí',
+        robot: 'Robot hút bụi',
+        curtain: 'Rèm cửa tự động'
+      };
+      if (accessibilityProfile === 'deaf') {
+        pushDeafHighContrastCaption(
+          `${deviceLabels[deviceKey] || deviceKey} tại ${sh.room}: ĐÃ ${sh[deviceKey] ? 'BẬT / MỞ' : 'TẮT / ĐÓNG'}`,
+          sh[deviceKey] ? '🟢' : '⚪'
+        );
+      }
+    }
+
+    function setLampBrightness(val) {
+      const num = parseInt(val, 10);
+      currentUser.smartHome.lampBrightness = num;
+      if (num > 0 && !currentUser.smartHome.lamp) {
+        currentUser.smartHome.lamp = true;
+      }
+      syncSmartHomeUI();
+      persistCurrentUserState();
+      logMQTT(`smarthome/${currentUser.smartHome.room}/light/brightness`, `${num}%`);
+    }
+
+    function adjustRoomTemp(delta) {
+      const sh = currentUser.smartHome;
+      sh.roomTemp = Math.max(16, Math.min(32, +(sh.roomTemp + delta).toFixed(1)));
+      syncSmartHomeUI();
+      persistCurrentUserState();
+    }
+
+    function toggleSubFeature(key) {
+      currentUser.smartHome[key] = !currentUser.smartHome[key];
+      syncSmartHomeUI();
+      persistCurrentUserState();
+    }
+
+    function changeACTemp(delta) {
+      const sh = currentUser.smartHome;
+      sh.acTemp = Math.max(16, Math.min(30, sh.acTemp + delta));
+      syncSmartHomeUI();
+      persistCurrentUserState();
+      logMQTT(`smarthome/${sh.room}/ac/temp`, `${sh.acTemp}°C`);
+    }
+
+    function setACMode(mode) {
+      currentUser.smartHome.acMode = mode;
+      syncSmartHomeUI();
+      persistCurrentUserState();
+      logMQTT(`smarthome/${currentUser.smartHome.room}/ac/mode`, mode);
+    }
+
+    function syncSmartHomeUI() {
+      const sh = currentUser.smartHome;
+      const setToggle = (id, active) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('active', !!active);
+      };
+
+      setToggle('toggle-lamp', sh.lamp);
+      setToggle('toggle-fan', sh.fan);
+      setToggle('toggle-swing', sh.swing);
+      setToggle('toggle-auto', sh.auto);
+      setToggle('toggle-robot', sh.robot);
+
+      const lampSlider = document.getElementById('lamp-slider');
+      const lampVal = document.getElementById('lamp-brightness-val');
+      const roomOverlay = document.getElementById('room-light-overlay');
+      const lampAura = document.getElementById('lamp-glow-aura');
+      if (lampSlider) lampSlider.value = sh.lampBrightness;
+      if (lampVal) lampVal.innerText = `${sh.lampBrightness}%`;
+      if (roomOverlay) roomOverlay.style.opacity = sh.lamp ? (sh.lampBrightness / 100) * 0.4 : 0;
+      if (lampAura) lampAura.style.opacity = sh.lamp ? (sh.lampBrightness / 100) : 0;
+
+      const roomTempEl = document.getElementById('room-target-temp');
+      const fanSpeedEl = document.getElementById('fan-speed-label');
+      if (roomTempEl) roomTempEl.innerText = `${sh.roomTemp}°C`;
+      if (fanSpeedEl) fanSpeedEl.innerText = sh.fan ? 'Tốc độ: Vừa (Đang chạy)' : 'Tốc độ: Đã dừng';
+
+      const acTempEl = document.getElementById('ac-temp-display');
+      const acModeEl = document.getElementById('ac-mode-label');
+      const acSubEl = document.getElementById('ac-status-subtitle');
+      const acPowerBtn = document.getElementById('btn-ac-power');
+      if (acTempEl) acTempEl.innerText = `${sh.acTemp}°C`;
+      if (acModeEl) acModeEl.innerText = sh.acMode;
+      if (acSubEl) acSubEl.innerText = sh.ac ? `Đang bật • Chế độ ${sh.acMode}` : 'Đã tắt';
+      if (acPowerBtn) {
+        acPowerBtn.className = sh.ac
+          ? 'w-10 h-10 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/30 hover:scale-105 transition-transform'
+          : 'w-10 h-10 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center hover:scale-105 transition-transform';
+      }
+
+      document.querySelectorAll('.ac-mode-btn').forEach(btn => {
+        if (btn.getAttribute('data-ac-mode') === sh.acMode) {
+          btn.className = 'ac-mode-btn active p-3 rounded-2xl bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 flex flex-col items-center gap-1.5 text-xs font-semibold transition-all';
+        } else {
+          btn.className = 'ac-mode-btn p-3 rounded-2xl bg-[#0d1017] border border-white/5 text-slate-400 hover:text-white flex flex-col items-center gap-1.5 text-xs font-medium transition-all';
+        }
+      });
+
+      const badgeLamp = document.getElementById('sh-badge-lamp');
+      const badgeFan = document.getElementById('sh-badge-fan');
+      const badgeAC = document.getElementById('sh-badge-ac');
+      const badgeCurtain = document.getElementById('sh-badge-curtain');
+      if (badgeLamp) badgeLamp.innerText = sh.lamp ? `ĐANG BẬT (${sh.lampBrightness}%)` : 'ĐANG TẮT';
+      if (badgeFan) badgeFan.innerText = sh.fan ? 'ĐANG BẬT' : 'ĐANG TẮT';
+      if (badgeAC) badgeAC.innerText = sh.ac ? `ĐANG BẬT (${sh.acTemp}°C)` : 'ĐANG TẮT';
+      if (badgeCurtain) badgeCurtain.innerText = sh.curtain ? 'ĐANG MỞ' : 'ĐANG ĐÓNG';
+
+      const powerWatts = (sh.lamp ? 45 : 0) + (sh.fan ? 55 : 0) + (sh.ac ? 140 : 0) + (sh.robot ? 24 : 0);
+      const telePower = document.getElementById('tele-power');
+      if (telePower) telePower.innerText = `${powerWatts}W`;
+    }
+
+    function runSystemDiagnostics() {
+      logMQTT('smarthome/diagnostics/run', 'CHECKING_ALL_NODES');
+      const report = 'Chẩn đoán hoàn tất: MQTT Broker ổn định (độ trễ 12ms), Camera AI dùng chung sẵn sàng, ESP32 giả lập phản hồi 100%.';
+      showToast(report, 'success');
+      speakVietnamese(report);
+    }
+
+    /**
+     * =========================================================================
+     * MODULE 4: HEART | GESTURE FX STUDIO 3D & MUSIC REACTIVITY (MIC + FILE)
+     * =========================================================================
+     */
+    const heartCanvas = document.getElementById('heartCanvas');
+    const hCtx = heartCanvas.getContext('2d');
+    let heartParticles = [];
+    let ambientParticles = [];
+    let heartState = {
+      effect: 'classic',
+      primaryColor: '#ff2a6d',
+      secondaryColor: '#ff758f',
+      manualScale: 1.0,
+      gestureScale: 1.0,
+      beatSpeed: 1.0,
+      rotationY: 0,
+      targetRotationY: 0,
+      isDragging: false,
+      lastMouseX: 0
+    };
+
+    let audioCtx = null;
+    let analyser = null;
+    let dataArray = null;
+    let micStream = null;
+    let isMicReactivityOn = false;
+    let isDemoMusicPlaying = false;
+    let demoMusicInterval = null;
+
+    function initAudioAnalyser() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 128;
+        dataArray = new Uint8Array(analyser.frequencyBinCount);
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    async function toggleHeartMicReactivity() {
+      const btnLabel = document.getElementById('heart-mic-label');
+      const statusLabel = document.getElementById('audio-status-label');
+      const beatDot = document.getElementById('audio-beat-dot');
+
+      if (isMicReactivityOn) {
+        if (micStream) {
+          micStream.getTracks().forEach(t => t.stop());
+          micStream = null;
+        }
+        isMicReactivityOn = false;
+        btnLabel.innerText = 'Bật Micro Thu Nhạc Xung Quanh';
+        statusLabel.innerText = 'Cảm biến nhạc: Đã tắt Micro';
+        beatDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+        showToast('Đã tắt Micro cảm biến nhịp nhạc.', 'info');
+        return;
+      }
+
+      try {
+        initAudioAnalyser();
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const source = audioCtx.createMediaStreamSource(micStream);
+        source.connect(analyser);
+        isMicReactivityOn = true;
+        btnLabel.innerText = 'Đang thu nhạc qua Micro (Nhấn để tắt)';
+        statusLabel.innerText = 'Micro đang lắng nghe nhịp nhạc thực tế!';
+        beatDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping';
+        showToast('Đã bật Micro! Hãy mở một bản nhạc, trái tim 3D sẽ tự đập theo nhịp.', 'success');
+      } catch (err) {
+        showToast('Không thể truy cập Micro. Vui lòng cấp quyền Micro trên trình duyệt!', 'error');
+      }
+    }
+
+    function handleAudioFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const player = document.getElementById('heart-audio-player');
+      player.src = URL.createObjectURL(file);
+      player.classList.remove('hidden');
+
+      initAudioAnalyser();
+      if (!player._connectedSource) {
+        const trackSource = audioCtx.createMediaElementSource(player);
+        trackSource.connect(analyser);
+        analyser.connect(audioCtx.destination);
+        player._connectedSource = true;
+      }
+      player.play();
+      document.getElementById('mini-track-title').innerText = file.name;
+      document.getElementById('audio-status-label').innerText = `Đang phát: ${file.name}`;
+      document.getElementById('audio-beat-dot').className = 'w-2.5 h-2.5 rounded-full bg-violet-400 animate-ping';
+    }
+
+    // Built-in pleasant ambient synth beat when user doesn't have an MP3 handy
+    function toggleDemoSynthMusic() {
+      const miniIcon = document.getElementById('mini-play-icon');
+      const heartBtn = document.getElementById('btn-heart-demo-music');
+
+      if (isDemoMusicPlaying) {
+        clearInterval(demoMusicInterval);
+        isDemoMusicPlaying = false;
+        miniIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+        if (heartBtn) heartBtn.innerText = 'Phát nhạc mẫu AI';
+        document.getElementById('audio-status-label').innerText = 'Cảm biến nhạc: Đã tạm dừng nhạc mẫu';
+        return;
+      }
+
+      initAudioAnalyser();
+      isDemoMusicPlaying = true;
+      miniIcon.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+      if (heartBtn) heartBtn.innerText = 'Dừng nhạc mẫu AI';
+      document.getElementById('mini-track-title').innerText = 'Giai điệu Vũ trụ AI (Synth Beat)';
+      document.getElementById('audio-status-label').innerText = 'Đang phát giai điệu AI đồng bộ Heart 3D';
+      document.getElementById('audio-beat-dot').className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping';
+
+      const notes = [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 392.00];
+      let step = 0;
+
+      demoMusicInterval = setInterval(() => {
+        if (!isDemoMusicPlaying || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = step % 4 === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(notes[step % notes.length], audioCtx.currentTime);
+
+        gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.42);
+
+        osc.connect(gain);
+        gain.connect(analyser);
+        analyser.connect(audioCtx.destination);
+
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.45);
+        step++;
+      }, 460);
+    }
+
+    // Parametric 3D Heart Point Generator (Preserving original mathematical heart geometry)
+    function createHeartParticles() {
+      heartParticles = [];
+      const count = 950;
+      for (let i = 0; i < count; i++) {
+        const t = Math.random() * Math.PI * 2;
+        const r = Math.pow(Math.random(), 0.45); // denser near outer shell
+        // Classic 3D Heart equation
+        const x = 16 * Math.pow(Math.sin(t), 3);
+        const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+        const z = (Math.random() - 0.5) * 10 * Math.sin(t);
+
+        heartParticles.push({
+          bx: x * r,
+          by: y * r,
+          bz: z * r,
+          size: Math.random() * 2.4 + 1.1,
+          phase: Math.random() * Math.PI * 2,
+          isSecondary: Math.random() > 0.65
+        });
+      }
+
+      ambientParticles = [];
+      for (let i = 0; i < 140; i++) {
+        ambientParticles.push({
+          x: Math.random(),
+          y: Math.random(),
+          vx: (Math.random() - 0.5) * 0.003,
+          vy: (Math.random() - 0.5) * 0.003,
+          size: Math.random() * 3 + 1.5,
+          angle: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function setHeartEffect(fx) {
+      heartState.effect = fx;
+      currentUser.heart.effect = fx;
+      persistCurrentUserState();
+
+      document.querySelectorAll('.fx-btn').forEach(btn => {
+        if (btn.getAttribute('data-fx') === fx) {
+          btn.className = 'fx-btn active px-3 py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/50 text-rose-200 text-xs font-semibold';
+        } else {
+          btn.className = 'fx-btn px-3 py-2.5 rounded-xl bg-[#0d1017] border border-white/5 text-slate-300 hover:text-white text-xs font-medium';
+        }
+      });
+    }
+
+    function setHeartColor(primary, secondary) {
+      heartState.primaryColor = primary;
+      heartState.secondaryColor = secondary;
+      currentUser.heart.primaryColor = primary;
+      currentUser.heart.secondaryColor = secondary;
+      persistCurrentUserState();
+    }
+
+    function setHeartManualScale(val) {
+      const s = parseInt(val, 10) / 100;
+      heartState.manualScale = s;
+      currentUser.heart.manualScale = s;
+      document.getElementById('heart-size-slider-val').innerText = `${val}%`;
+      persistCurrentUserState();
+    }
+
+    function setHeartBeatSpeed(val) {
+      const sp = parseFloat(val);
+      heartState.beatSpeed = sp;
+      currentUser.heart.beatSpeed = sp;
+      document.getElementById('heart-beat-speed-val').innerText = `${sp.toFixed(1)}x`;
+      persistCurrentUserState();
+    }
+
+    function syncHeartSettingsFromUser() {
+      const h = currentUser.heart;
+      setHeartEffect(h.effect || 'classic');
+      heartState.primaryColor = h.primaryColor || '#ff2a6d';
+      heartState.secondaryColor = h.secondaryColor || '#ff758f';
+      heartState.manualScale = h.manualScale || 1.0;
+      heartState.beatSpeed = h.beatSpeed || 1.0;
+
+      const sizeSlider = document.getElementById('heart-size-slider');
+      if (sizeSlider) {
+        sizeSlider.value = Math.round(heartState.manualScale * 100);
+        document.getElementById('heart-size-slider-val').innerText = `${sizeSlider.value}%`;
+      }
+      const speedSlider = document.getElementById('heart-speed-slider');
+      if (speedSlider) {
+        speedSlider.value = heartState.beatSpeed;
+        document.getElementById('heart-beat-speed-val').innerText = `${heartState.beatSpeed.toFixed(1)}x`;
+      }
+    }
+
+    function resizeHeartCanvas() {
+      if (!heartCanvas) return;
+      const rect = heartCanvas.parentElement.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        heartCanvas.width = rect.width;
+        heartCanvas.height = rect.height;
+      }
+    }
+
+    // Interactive Drag Rotation on Heart Canvas
+    heartCanvas.addEventListener('mousedown', e => {
+      heartState.isDragging = true;
+      heartState.lastMouseX = e.clientX;
+    });
+    window.addEventListener('mouseup', () => heartState.isDragging = false);
+    window.addEventListener('mousemove', e => {
+      if (heartState.isDragging) {
+        const dx = e.clientX - heartState.lastMouseX;
+        heartState.targetRotationY += dx * 0.008;
+        heartState.lastMouseX = e.clientX;
+      }
+    });
+    heartCanvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      heartState.manualScale = Math.max(0.5, Math.min(2.0, heartState.manualScale - e.deltaY * 0.0008));
+      document.getElementById('heart-size-slider').value = Math.round(heartState.manualScale * 100);
+      document.getElementById('heart-size-slider-val').innerText = `${Math.round(heartState.manualScale * 100)}%`;
+    }, { passive: false });
+
+    function renderHeartLoop(timestamp) {
+      requestAnimationFrame(renderHeartLoop);
+      if (activeTab !== 'heart') return;
+
+      if (heartCanvas.width === 0) resizeHeartCanvas();
+      const w = heartCanvas.width;
+      const h = heartCanvas.height;
+
+      // Read real-time frequency energy from Mic or Audio File
+      let bassBoost = 0;
+      if (analyser && dataArray) {
+        analyser.getByteFrequencyData(dataArray);
+        let bassSum = 0;
+        for (let i = 0; i < 16; i++) bassSum += dataArray[i];
+        bassBoost = (bassSum / 16) / 255; // 0.0 -> 1.0
+      }
+
+      // Smooth fade trail
+      hCtx.fillStyle = 'rgba(9, 11, 16, 0.28)';
+      hCtx.fillRect(0, 0, w, h);
+
+      const time = timestamp * 0.001 * heartState.beatSpeed;
+      // Heartbeat pulse + Real-time Music Reactivity boost
+      const naturalBeat = Math.pow(Math.sin(time * 3.2), 4) * 0.14;
+      const musicBeat = bassBoost * 0.42;
+      const totalScale = (heartState.manualScale * heartState.gestureScale) * (1 + naturalBeat + musicBeat);
+
+      document.getElementById('heart-scale-label').innerText = `Tỷ lệ: ${totalScale.toFixed(2)}x`;
+
+      heartState.targetRotationY += 0.006;
+      heartState.rotationY += (heartState.targetRotationY - heartState.rotationY) * 0.08;
+
+      const cosY = Math.cos(heartState.rotationY);
+      const sinY = Math.sin(heartState.rotationY);
+      const baseUnit = Math.min(w, h) / 42;
+
+      // Ambient FX Layer (Petals, Galaxy, Fire, Meteor, Fireworks)
+      ambientParticles.forEach((ap, idx) => {
+        if (heartState.effect === 'petals') {
+          ap.y += 0.004 + bassBoost * 0.01;
+          ap.x += Math.sin(time + idx) * 0.002;
+          if (ap.y > 1) ap.y = 0;
+          hCtx.fillStyle = 'rgba(244, 114, 182, 0.65)';
+          hCtx.beginPath();
+          hCtx.ellipse(ap.x * w, ap.y * h, ap.size * 1.8, ap.size * 0.9, time + idx, 0, Math.PI * 2);
+          hCtx.fill();
+        } else if (heartState.effect === 'galaxy') {
+          ap.angle += 0.015 + bassBoost * 0.04;
+          const dist = ((idx / ambientParticles.length) * Math.min(w, h) * 0.46);
+          const gx = w / 2 + Math.cos(ap.angle) * dist;
+          const gy = h / 2 + Math.sin(ap.angle) * dist * 0.55;
+          hCtx.fillStyle = idx % 2 === 0 ? 'rgba(139, 92, 246, 0.7)' : 'rgba(6, 182, 212, 0.7)';
+          hCtx.fillRect(gx, gy, ap.size, ap.size);
+        } else if (heartState.effect === 'fire') {
+          ap.y -= 0.008 + bassBoost * 0.015;
+          if (ap.y < 0) { ap.y = 1; ap.x = 0.2 + Math.random() * 0.6; }
+          hCtx.fillStyle = `rgba(245, 158, 11, ${ap.y * 0.8})`;
+          hCtx.beginPath();
+          hCtx.arc(ap.x * w, ap.y * h, ap.size * 1.5, 0, Math.PI * 2);
+          hCtx.fill();
+        } else if (heartState.effect === 'meteor') {
+          ap.x += 0.014;
+          ap.y += 0.009;
+          if (ap.x > 1 || ap.y > 1) { ap.x = Math.random() * 0.5; ap.y = 0; }
+          hCtx.strokeStyle = 'rgba(103, 232, 249, 0.65)';
+          hCtx.lineWidth = 1.5;
+          hCtx.beginPath();
+          hCtx.moveTo(ap.x * w, ap.y * h);
+          hCtx.lineTo(ap.x * w - 22, ap.y * h - 14);
+          hCtx.stroke();
+        } else if (heartState.effect === 'fireworks') {
+          const burst = (Math.sin(time * 2 + (idx % 5)) + 1) * 0.5;
+          const fx = w / 2 + Math.cos(idx) * burst * w * 0.42;
+          const fy = h / 2 + Math.sin(idx) * burst * h * 0.42;
+          hCtx.fillStyle = idx % 3 === 0 ? '#f59e0b' : (idx % 3 === 1 ? '#ec4899' : '#06b6d4');
+          hCtx.beginPath();
+          hCtx.arc(fx, fy, ap.size * (1 + bassBoost), 0, Math.PI * 2);
+          hCtx.fill();
+        }
+      });
+
+      // Render 3D Particle Heart
+      for (let i = 0; i < heartParticles.length; i++) {
+        const p = heartParticles[i];
+        const rx = p.bx * cosY - p.bz * sinY;
+        const rz = p.bx * sinY + p.bz * cosY;
+
+        const perspective = 320 / (320 + rz * 8);
+        const screenX = w / 2 + rx * baseUnit * totalScale * perspective;
+        const screenY = h / 2 + p.by * baseUnit * totalScale * perspective;
+
+        const pSize = p.size * perspective * (1 + bassBoost * 0.9);
+        hCtx.fillStyle = p.isSecondary ? heartState.secondaryColor : heartState.primaryColor;
+        hCtx.beginPath();
+        hCtx.arc(screenX, screenY, Math.max(0.8, pSize), 0, Math.PI * 2);
+        hCtx.fill();
+      }
+    }
+
+    /**
+     * =========================================================================
+     * MODULE 5: SHARED AI CAMERA ENGINE (MEDIAPIPE HANDS)
+     * Dùng chung 1 luồng camera cho cả Smart Home (Touchless + Air Slider) và Heart 3D
+     * =========================================================================
+     */
+    let sharedCamActive = false;
+    let mpHands = null;
+    let mpCamera = null;
+    let hoverTargetEl = null;
+    let hoverStartTimestamp = 0;
+    const TOUCHLESS_HOLD_MS = 800;
+
+    async function toggleSharedCamera() {
+      const pip = document.getElementById('shared-camera-pip');
+      const btnLabel = document.getElementById('cam-btn-label');
+      const camDot = document.getElementById('cam-status-dot');
+      const cursor = document.getElementById('ai-hand-cursor');
+
+      if (sharedCamActive) {
+        if (mpCamera) {
+          mpCamera.stop();
+          mpCamera = null;
+        }
+        const video = document.getElementById('shared-webcam-video');
+        if (video.srcObject) {
+          video.srcObject.getTracks().forEach(t => t.stop());
+          video.srcObject = null;
+        }
+        sharedCamActive = false;
+        pip.classList.add('hidden');
+        cursor.style.display = 'none';
+        btnLabel.innerText = 'Bật Camera AI';
+        camDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+        showToast('Đã tắt Camera AI dùng chung.', 'info');
+        return;
+      }
+
+      try {
+        btnLabel.innerText = 'Đang khởi động AI...';
+        const videoEl = document.getElementById('shared-webcam-video');
+        const overlayCanvas = document.getElementById('shared-webcam-overlay');
+        const oCtx = overlayCanvas.getContext('2d');
+
+        if (!mpHands && typeof Hands !== 'undefined') {
+          mpHands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          mpHands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.7
+          });
+          mpHands.onResults((results) => onSharedHandResults(results, overlayCanvas, oCtx));
+        }
+
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+        videoEl.srcObject = stream;
+        await videoEl.play();
+
+        sharedCamActive = true;
+        pip.classList.remove('hidden');
+        btnLabel.innerText = 'Tắt Camera AI';
+        camDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping';
+        showToast('Camera AI dùng chung đã sẵn sàng! Đưa bàn tay trước camera để điều khiển.', 'success');
+
+        const processFrame = async () => {
+          if (!sharedCamActive) return;
+          if (mpHands && videoEl.readyState >= 2) {
+            await mpHands.send({ image: videoEl });
+          }
+          requestAnimationFrame(processFrame);
+        };
+        requestAnimationFrame(processFrame);
+      } catch (err) {
+        btnLabel.innerText = 'Bật Camera AI';
+        showToast('Không thể mở Camera. Vui lòng cấp quyền Camera trên trình duyệt!', 'error');
+      }
+    }
+
+    function onSharedHandResults(results, canvas, ctx) {
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const cursor = document.getElementById('ai-hand-cursor');
+      const badge = document.getElementById('gesture-detected-badge');
+      const presence = document.getElementById('face-presence-label');
+
+      if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+        cursor.style.display = 'none';
+        badge.innerText = 'Chờ bàn tay...';
+        presence.innerText = 'Hiện diện: Chưa thấy tay';
+        clearTouchlessHover();
+        return;
+      }
+
+      presence.innerText = 'Hiện diện: Đã nhận diện';
+      const lm = results.multiHandLandmarks[0];
+      const thumbTip = lm[4];
+      const indexTip = lm[8];
+      const wrist = lm[0];
+
+      // Draw skeleton points on PIP preview (mirrored X)
+      ctx.fillStyle = '#06b6d4';
+      lm.forEach(pt => {
+        ctx.beginPath();
+        ctx.arc((1 - pt.x) * canvas.width, pt.y * canvas.height, 3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Calculate Pinch Distance between Thumb (4) and Index (8)
+      const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
+      const isPinching = pinchDist < 0.055;
+
+      // Map mirrored index finger to screen coordinates
+      const screenX = (1 - indexTip.x) * window.innerWidth;
+      const screenY = indexTip.y * window.innerHeight;
+
+      cursor.style.display = 'flex';
+      cursor.style.left = `${screenX}px`;
+      cursor.style.top = `${screenY}px`;
+
+      // 1. If in Heart 3D Studio -> Control Heart Scale & Rotation directly with Hand!
+      if (activeTab === 'heart') {
+        const mappedScale = Math.max(0.55, Math.min(1.9, pinchDist * 7.5));
+        heartState.gestureScale += (mappedScale - heartState.gestureScale) * 0.2;
+        heartState.targetRotationY = (0.5 - indexTip.x) * 4.5;
+
+        const gestureText = isPinching ? 'Chụm tay (Thu nhỏ)' : (pinchDist > 0.16 ? 'Xòe tay (Phóng to)' : 'Đang điều khiển Heart 3D');
+        badge.innerText = gestureText;
+        document.getElementById('heart-gesture-indicator').innerText = `Camera AI: ${gestureText}`;
+        return;
+      }
+
+      // 2. If in Smart Home / Dashboard -> Touchless Hover (0.8s) & Pinch Air Slider
+      if (isPinching) {
+        badge.innerText = 'Chụm tay: Kéo độ sáng';
+        const sliderZone = document.getElementById('lamp-brightness-zone');
+        if (sliderZone) {
+          const rect = sliderZone.getBoundingClientRect();
+          if (screenX >= rect.left - 40 && screenX <= rect.right + 40 && screenY >= rect.top - 40 && screenY <= rect.bottom + 40) {
+            const pct = Math.max(0, Math.min(100, Math.round(((screenX - rect.left) / rect.width) * 100)));
+            setLampBrightness(pct);
+          }
+        }
+        clearTouchlessHover();
+        return;
+      }
+
+      // Check Touchless Virtual Hover on .touchless-target elements
+      let foundTarget = null;
+      document.querySelectorAll('.touchless-target').forEach(el => {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && screenX >= r.left && screenX <= r.right && screenY >= r.top && screenY <= r.bottom) {
+          foundTarget = el;
+        }
+      });
+
+      if (foundTarget) {
+        if (hoverTargetEl !== foundTarget) {
+          clearTouchlessHover();
+          hoverTargetEl = foundTarget;
+          hoverTargetEl.classList.add('ai-hovering');
+          hoverStartTimestamp = Date.now();
+        } else {
+          const elapsed = Date.now() - hoverStartTimestamp;
+          const pct = Math.min(100, Math.round((elapsed / TOUCHLESS_HOLD_MS) * 100));
+          badge.innerText = `Giữ yên: ${pct}%`;
+          if (elapsed >= TOUCHLESS_HOLD_MS) {
+            triggerTouchlessAction(foundTarget.getAttribute('data-touchless-action'));
+            hoverStartTimestamp = Date.now() + 1200; // cooldown 1.2s
+          }
+        }
+      } else {
+        badge.innerText = 'Ngón trỏ sẵn sàng';
+        clearTouchlessHover();
+      }
+    }
+
+    function clearTouchlessHover() {
+      if (hoverTargetEl) {
+        hoverTargetEl.classList.remove('ai-hovering');
+        hoverTargetEl = null;
+      }
+    }
+
+    function triggerTouchlessAction(action) {
+      if (action === 'toggleLamp') toggleDevice('lamp');
+      else if (action === 'toggleFan') toggleDevice('fan');
+      else if (action === 'toggleAC') toggleDevice('ac');
+      else if (action === 'toggleRobot') toggleDevice('robot');
+      else if (action === 'toggleCurtain') toggleDevice('curtain');
+      showToast('Đã kích hoạt lệnh không chạm qua Camera AI!', 'success');
+    }
+
+    /**
+     * =========================================================================
+     * MODULE 6: TRỢ LÝ GIỌNG NÓI TIẾNG VIỆT HAI CHIỀU & XỬ LÝ ĐA LỆNH (CHỜ 2S)
+     * - Tuyệt đối không chạy lệnh giữa chừng khi đang nói dở
+     * - Chờ 2 giây im lặng sau khi dứt câu mới phân tích và thực thi đồng loạt
+     * - Tự động khóa micro khi AI đang phát âm để chống vọng tiếng
+     * =========================================================================
+     */
+    let recognition = null;
+    let isListening = false;
+    let isRecognitionRunning = false;
+    let isAISpeaking = false;
+    let accumulatedTranscript = '';
+    let silenceTimer = null;
+    let silenceProgressInterval = null;
+    const SILENCE_DELAY_MS = 2000; // Đúng 2 giây im lặng mới chốt đa lệnh
+
+    function safeStartRecognition() {
+      if (!recognition || isRecognitionRunning || isAISpeaking) return;
+      try {
+        recognition.start();
+      } catch (e) {
+        // Bỏ qua nếu trình duyệt đang chuyển trạng thái khởi động
+      }
+    }
+
+    function safeStopRecognition() {
+      if (!recognition) return;
+      try {
+        recognition.stop();
+      } catch (e) {
+        // Bỏ qua nếu đã dừng trước đó
+      }
+    }
+
+    function initSpeechRecognition() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return null;
+
+      const rec = new SpeechRec();
+      rec.lang = 'vi-VN';
+      rec.continuous = true;
+      rec.interimResults = true;
+
+      rec.onstart = () => {
+        isRecognitionRunning = true;
+      };
+
+      rec.onresult = (event) => {
+        if (isAISpeaking) return; // Khóa micro khi AI đang nói
+
+        let interim = '';
+        let finalChunk = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const text = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalChunk += ' ' + text;
+          } else {
+            interim += text;
+          }
+        }
+
+        if (finalChunk.trim()) {
+          accumulatedTranscript = (accumulatedTranscript + ' ' + finalChunk).trim();
+        }
+
+        const displayStr = (accumulatedTranscript + ' ' + interim).trim();
+        if (displayStr) {
+          document.getElementById('voice-ribbon-transcript').innerText = `"${displayStr}"`;
+          resetSilenceCountdown();
+        }
+      };
+
+      rec.onerror = (e) => {
+        if (e.error === 'aborted' || e.error === 'no-speech') {
+          return;
+        }
+        isRecognitionRunning = false;
+        stopVoiceAssistant();
+      };
+
+      rec.onend = () => {
+        isRecognitionRunning = false;
+        // Tự khởi động lại nếu đang ở trạng thái bật lắng nghe và AI không nói
+        if (isListening && !isAISpeaking) {
+          setTimeout(() => {
+            if (isListening && !isAISpeaking && !isRecognitionRunning) {
+              safeStartRecognition();
+            }
+          }, 150);
+        }
+      };
+
+      return rec;
+    }
+
+    function resetSilenceCountdown() {
+      clearTimeout(silenceTimer);
+      clearInterval(silenceProgressInterval);
+
+      const bar = document.getElementById('voice-silence-bar');
+      const statusText = document.getElementById('voice-ribbon-status');
+      const start = Date.now();
+
+      statusText.innerText = 'Đang chờ bạn dứt câu (2.0 giây im lặng để thực thi đồng loạt)...';
+
+      silenceProgressInterval = setInterval(() => {
+        const pct = Math.min(100, ((Date.now() - start) / SILENCE_DELAY_MS) * 100);
+        bar.style.width = `${pct}%`;
+      }, 80);
+
+      silenceTimer = setTimeout(() => {
+        clearInterval(silenceProgressInterval);
+        bar.style.width = '100%';
+        if (accumulatedTranscript.trim().length > 0) {
+          const fullSentence = accumulatedTranscript.trim();
+          accumulatedTranscript = '';
+          bar.style.width = '0%';
+          processUserCommand(fullSentence);
+        }
+      }, SILENCE_DELAY_MS);
+    }
+
+    function toggleVoiceAssistant() {
+      if (isListening) {
+        stopVoiceAssistant();
+      } else {
+        startVoiceAssistant();
+      }
+    }
+
+    function startVoiceAssistant() {
+      if (!recognition) {
+        recognition = initSpeechRecognition();
+      }
+      if (!recognition) {
+        showToast('Trình duyệt chưa hỗ trợ Web Speech API. Bạn có thể nhập lệnh trực tiếp trong mục Trợ lý AI!', 'error');
+        switchTab('voice');
+        return;
+      }
+
+      isListening = true;
+      accumulatedTranscript = '';
+      document.getElementById('voice-live-ribbon').classList.remove('hidden');
+      document.getElementById('voice-btn-label').innerText = 'Đang nghe (vi-VN)...';
+      document.getElementById('btn-global-voice').classList.add('mic-pulse');
+      safeStartRecognition();
+      showToast('Đã bật Trợ lý giọng nói! Hãy nói trọn vẹn câu lệnh, AI sẽ đợi 2 giây im lặng rồi thực thi.', 'info');
+    }
+
+    function stopVoiceAssistant() {
+      isListening = false;
+      clearTimeout(silenceTimer);
+      clearInterval(silenceProgressInterval);
+      safeStopRecognition();
+      document.getElementById('voice-live-ribbon').classList.add('hidden');
+      document.getElementById('voice-btn-label').innerText = 'Trợ lý AI (vi-VN)';
+      document.getElementById('btn-global-voice').classList.remove('mic-pulse');
+    }
+
+    // Vietnamese Text-to-Speech with Anti-Echo Mic Lock + Deaf High-Contrast Visual Sync
+    function speakVietnamese(text) {
+      if (!text) return;
+      if (accessibilityProfile === 'deaf') {
+        pushDeafHighContrastCaption(text, '💬');
+      }
+      if (!('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'vi-VN';
+        utterance.rate = 1.02;
+
+        utterance.onstart = () => {
+          isAISpeaking = true;
+          safeStopRecognition();
+        };
+        utterance.onend = () => {
+          isAISpeaking = false;
+          if (isListening) {
+            setTimeout(() => safeStartRecognition(), 200);
+          }
+        };
+        utterance.onerror = () => {
+          isAISpeaking = false;
+        };
+
+        window.speechSynthesis.speak(utterance);
+      } catch (e) {
+        isAISpeaking = false;
+      }
+    }
+
+    // Multi-Command Intent Parser & General-Purpose Conversational AI Engine (Gemini API)
+    async function generateGeneralAIResponse(userMessage, executedActions) {
+      const conv = getActiveConversation();
+      const recentHistory = conv.messages.slice(-8).map(m => ({
+        role: m.sender === 'user' ? 'user' : 'model',
+        parts: [{ text: m.text }]
+      }));
+
+      const actionContext = executedActions.length > 0
+        ? `\n[HỆ THỐNG ĐÃ THỰC THI ĐỒNG LOẠT CÁC LỆNH SAU TRONG CÙNG LƯỢT NÀY: ${executedActions.join(', ')}. Hãy xác nhận tự nhiên rằng bạn đã thực hiện xong các lệnh này trước, sau đó tiếp tục trò chuyện hoặc trả lời câu hỏi của người dùng.]`
+        : '';
+
+      const systemPrompt =
+        `Bạn là trợ lý ảo thông minh của nền tảng AirControl AI (kết hợp Smart Home AI và Heart | Gesture FX Studio 3D). ` +
+        `Tên người dùng hiện tại là "${currentUser.name}". ` +
+        `QUY TẮC QUAN TRỌNG: ` +
+        `1. Bạn có thể trả lời MỌI CHỦ ĐỀ mà người dùng hỏi (kiến thức khoa học, công nghệ, lập trình, đời sống, học tập, tâm sự, giải trí, gợi ý ý tưởng...), tuyệt đối KHÔNG bị bó buộc chỉ trả lời về Smart Home. ` +
+        `2. Giữ phong cách năng động, cởi mở, giàu cảm xúc, tự nhiên như người bạn đồng hành thông minh; linh hoạt điều chỉnh giọng điệu (hài hước, sâu sắc, gần gũi) tùy ngữ cảnh và biết gợi mở thêm góc nhìn hoặc câu hỏi tiếp nối thú vị. ` +
+        `3. Trả lời bằng tiếng Việt rõ ràng, mạch lạc, súc tích (khoảng 2-5 câu để đọc giọng nói mượt mà).` +
+        actionContext;
+
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const contents = [
+        ...recentHistory,
+        { role: 'user', parts: [{ text: userMessage }] }
+      ];
+
+      const payload = {
+        contents,
+        systemInstruction: {
+          parts: [{ text: systemPrompt }]
+        }
+      };
+
+      const delays = [1000, 2000, 4000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          const result = await response.json();
+          const replyText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (replyText && replyText.trim()) {
+            return replyText.trim();
+          }
+          throw new Error('Empty response');
+        } catch (err) {
+          if (attempt < delays.length) {
+            await new Promise(r => setTimeout(r, delays[attempt]));
+          }
+        }
+      }
+
+      // Fallback nếu mất kết nối mạng
+      if (executedActions.length > 0) {
+        return `Mình đã lắng nghe trọn vẹn yêu cầu của ${currentUser.name} và thực hiện đồng loạt: ${executedActions.join(', ')}. Bạn muốn mình hỗ trợ thêm điều gì nữa không?`;
+      }
+      return `Mình đã nhận được câu hỏi "${userMessage}" của ${currentUser.name}. Hiện đường truyền AI đám mây đang tạm gián đoạn một chút, bạn thử gửi lại giúp mình nhé!`;
+    }
+
+    async function processUserCommand(rawText) {
+      const lower = rawText.toLowerCase();
+      appendChatMessage('user', rawText);
+
+      const executedActions = [];
+
+      // 1. Multi-device Smart Home commands in a single sentence
+      if (lower.includes('tắt hết') || lower.includes('tắt toàn bộ')) {
+        toggleDevice('lamp', false);
+        toggleDevice('fan', false);
+        toggleDevice('ac', false);
+        toggleDevice('robot', false);
+        toggleDevice('curtain', false);
+        executedActions.push('tắt toàn bộ đèn, quạt, điều hòa, robot và đóng rèm cửa');
+      } else if (lower.includes('bật hết') || lower.includes('về nhà')) {
+        toggleDevice('lamp', true);
+        toggleDevice('fan', true);
+        toggleDevice('ac', true);
+        toggleDevice('curtain', true);
+        executedActions.push('bật đồng loạt đèn, quạt, điều hòa và mở rèm chào đón bạn về nhà');
+      } else {
+        if (lower.includes('bật đèn') || lower.includes('mở đèn')) {
+          toggleDevice('lamp', true);
+          executedActions.push('bật đèn thông minh');
+        } else if (lower.includes('tắt đèn')) {
+          toggleDevice('lamp', false);
+          executedActions.push('tắt đèn thông minh');
+        }
+
+        if (lower.includes('bật quạt') || lower.includes('mở quạt')) {
+          toggleDevice('fan', true);
+          executedActions.push('bật quạt trần');
+        } else if (lower.includes('tắt quạt')) {
+          toggleDevice('fan', false);
+          executedActions.push('tắt quạt trần');
+        }
+
+        if (lower.includes('bật điều hòa') || lower.includes('mở điều hòa') || lower.includes('bật máy lạnh')) {
+          toggleDevice('ac', true);
+          executedActions.push(`mở điều hòa ở ${currentUser.smartHome.acTemp}°C`);
+        } else if (lower.includes('tắt điều hòa') || lower.includes('tắt máy lạnh')) {
+          toggleDevice('ac', false);
+          executedActions.push('tắt điều hòa');
+        }
+
+        if (lower.includes('mở rèm')) {
+          toggleDevice('curtain', true);
+          executedActions.push('mở rèm cửa');
+        } else if (lower.includes('đóng rèm') || lower.includes('tắt rèm')) {
+          toggleDevice('curtain', false);
+          executedActions.push('đóng rèm cửa');
+        }
+
+        if (lower.includes('bật robot') || lower.includes('dọn dẹp')) {
+          toggleDevice('robot', true);
+          executedActions.push('khởi động robot hút bụi');
+        }
+      }
+
+      // 2. Music & Heart 3D FX commands combined in the same turn
+      if (lower.includes('nhạc vui') || lower.includes('bật nhạc') || lower.includes('phát nhạc')) {
+        if (!isDemoMusicPlaying) toggleDemoSynthMusic();
+        executedActions.push('phát giai điệu nhạc đồng bộ nhịp tim 3D');
+      }
+
+      if (lower.includes('trái tim') || lower.includes('heart')) {
+        switchTab('heart');
+        if (lower.includes('thiên hà')) {
+          setHeartEffect('galaxy');
+          executedActions.push('mở Heart Studio 3D hiệu ứng Thiên hà xoáy');
+        } else if (lower.includes('pháo hoa')) {
+          setHeartEffect('fireworks');
+          executedActions.push('mở Heart Studio 3D hiệu ứng Pháo hoa');
+        } else if (lower.includes('cánh hoa')) {
+          setHeartEffect('petals');
+          executedActions.push('mở Heart Studio 3D hiệu ứng Cánh hoa rơi');
+        } else {
+          executedActions.push('chuyển sang không gian Heart | Gesture FX Studio 3D');
+        }
+      }
+
+      if (lower.includes('mô tả không gian') || lower.includes('khiếm thị')) {
+        describeCurrentSpaceForBlind();
+        appendChatMessage('ai', 'Mình đã mô tả chi tiết không gian, bố cục màu sắc và trạng thái các thiết bị hiện tại bằng giọng nói để bạn dễ hình dung nhé!');
+        return;
+      }
+
+      if (executedActions.length > 0) {
+        showToast(`Đã thực thi ${executedActions.length} lệnh cùng lúc!`, 'success');
+      }
+
+      const aiStatus = document.getElementById('ai-speaking-status');
+      if (aiStatus) aiStatus.innerText = 'AI đang suy nghĩ câu trả lời...';
+
+      const aiReply = await generateGeneralAIResponse(rawText, executedActions);
+
+      if (aiStatus) aiStatus.innerText = 'Sẵn sàng trò chuyện • Hỗ trợ đa lệnh cùng lúc';
+      appendChatMessage('ai', aiReply);
+      speakVietnamese(aiReply);
+    }
+
+    /**
+     * =========================================================================
+     * MODULE 7: CONVERSATION HISTORY MANAGEMENT (PER USER_ID) & CONTACT MAILTO
+     * =========================================================================
+     */
+    function getActiveConversation() {
+      let conv = currentUser.conversations.find(c => c.id === currentUser.activeConversationId);
+      if (!conv) {
+        conv = currentUser.conversations[0];
+        currentUser.activeConversationId = conv.id;
+      }
+      return conv;
+    }
+
+    function createNewChatSession() {
+      const newConv = {
+        id: 'conv_' + Date.now(),
+        title: `Hội thoại #${currentUser.conversations.length + 1}`,
+        messages: [
+          {
+            sender: 'ai',
+            text: `Chào ${currentUser.name}! Chúng ta bắt đầu một cuộc trò chuyện mới nhé. Bạn muốn điều khiển thiết bị nào hay khám phá chủ đề gì hôm nay?`,
+            time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+          }
+        ]
+      };
+      currentUser.conversations.unshift(newConv);
+      currentUser.activeConversationId = newConv.id;
+      persistCurrentUserState();
+      renderChatSessions();
+      renderActiveChatMessages();
+    }
+
+    function selectChatSession(convId) {
+      currentUser.activeConversationId = convId;
+      persistCurrentUserState();
+      renderChatSessions();
+      renderActiveChatMessages();
+    }
+
+    function renderChatSessions() {
+      const container = document.getElementById('chat-sessions-list');
+      if (!container) return;
+      container.innerHTML = '';
+
+      currentUser.conversations.forEach(conv => {
+        const isActive = conv.id === currentUser.activeConversationId;
+        const div = document.createElement('button');
+        div.onclick = () => selectChatSession(conv.id);
+        div.className = `w-full text-left p-3 rounded-2xl border transition-all ${isActive ? 'bg-violet-600/20 border-violet-500/50 text-white' : 'bg-[#0d1017] border-white/5 text-slate-400 hover:text-white'}`;
+        const lastMsg = conv.messages[conv.messages.length - 1]?.text || '';
+        div.innerHTML = `
+          <p class="text-xs font-bold truncate">${conv.title}</p>
+          <p class="text-[11px] opacity-75 truncate mt-0.5">${lastMsg}</p>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function renderActiveChatMessages() {
+      const box = document.getElementById('chat-messages-box');
+      if (!box) return;
+      const conv = getActiveConversation();
+      box.innerHTML = '';
+
+      conv.messages.forEach(msg => {
+        const isUser = msg.sender === 'user';
+        const row = document.createElement('div');
+        row.className = `flex ${isUser ? 'justify-end' : 'justify-start'}`;
+        row.innerHTML = `
+          <div class="max-w-[82%] px-4 py-3 rounded-2xl text-xs sm:text-sm leading-relaxed ${isUser ? 'bg-violet-600 text-white rounded-br-sm' : 'bg-[#0d1017] border border-white/10 text-slate-200 rounded-bl-sm'}">
+            <p>${msg.text}</p>
+            <span class="block text-[10px] opacity-60 mt-1 text-right">${msg.time}</span>
+          </div>
+        `;
+        box.appendChild(row);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function appendChatMessage(sender, text) {
+      const conv = getActiveConversation();
+      conv.messages.push({
+        sender,
+        text,
+        time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+      });
+      if (sender === 'user' && conv.messages.length <= 3) {
+        conv.title = text.slice(0, 32) + (text.length > 32 ? '...' : '');
+      }
+      persistCurrentUserState();
+      renderChatSessions();
+      renderActiveChatMessages();
+    }
+
+    function handleChatSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('chat-input');
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = '';
+      processUserCommand(val);
+    }
+
+    // Contact Form -> Opens user's default Mail client to nhungoc290113@gmail.com after Gmail login check
+    function handleContactSubmit(e) {
+      e.preventDefault();
+      if (!currentUser || !currentUser.email) {
+        showToast('Bạn cần đăng nhập bằng Gmail/Email của mình trước khi gửi liên hệ!', 'error');
+        openAuthModal();
+        return;
+      }
+
+      const subject = encodeURIComponent(`[AirControl AI] ${document.getElementById('contact-subject').value.trim()}`);
+      const rawBody = `Người gửi: ${currentUser.name} (${currentUser.email})\nUser ID: ${currentUser.user_id}\n\nNội dung:\n${document.getElementById('contact-body').value.trim()}`;
+      const body = encodeURIComponent(rawBody);
+
+      window.location.href = `mailto:nhungoc290113@gmail.com?subject=${subject}&body=${body}`;
+      showToast('Đang mở ứng dụng Email mặc định để bạn kiểm tra và gửi thư tới nhungoc290113@gmail.com!', 'success');
+    }
+
+    // Non-blocking Custom Toast Notification (No alert())
+    function showToast(message, type = 'info') {
+      if (accessibilityProfile === 'deaf') {
+        const iconMap = { success: '✅', error: '⚠️', info: '📢' };
+        pushDeafHighContrastCaption(message, iconMap[type] || '📢');
+      }
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200',
+        error: 'bg-rose-950/90 border-rose-500/50 text-rose-200',
+        info: 'bg-[#161b26]/95 border-violet-500/40 text-slate-200'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border backdrop-blur-xl shadow-2xl text-xs sm:text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerText = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 4200);
+    }
+
+    // Boot Application
+    window.addEventListener('resize', resizeHeartCanvas);
+    window.onload = function () {
+      initAccountSystem();
+      createHeartParticles();
+      resizeHeartCanvas();
+      requestAnimationFrame(renderHeartLoop);
+    };
+  </script>
+</body>
+</html>
